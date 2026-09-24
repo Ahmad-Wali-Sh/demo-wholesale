@@ -1,132 +1,3901 @@
-# The smallest complete demo app: an appointment book for a small
-# practice - clients, services, and appointments on a calendar that move
-# from booked to done. Copy this file to start a new demo and replace the
-# tables; the top of it (database, features, auth, roles) is the part every
-# demo shares.
+# yaml-language-server: $schema=./app.schema.json
 #
-#   appgen validate -f app.yaml
-#   appgen generate -f app.yaml -o generated --target linux
+# Pharmacy wholesale distribution — Afghanistan
+# Modelled on the SoftTouch distribution package: a masterfile of reference
+# lists, purchase and sales documents against batches, party ledgers with
+# running balances, a cash book, loan accounts, and the transaction reports
+# a distributor reads every morning.
 #
-# What makes it a demo rather than an app somebody is sold:
-#   - database: postgres     it runs on a server, reset from a snapshot
-#   - features.demo: true    the shared seeded logins cannot be changed
-#   - no features.license    a public demo has no machine to activate
-#   - seeded logins          quoted, because `$` breaks shells and YAML tools
+# DEMO build (wholesale.sharifylabs.com). The body - tables, reports, roles -
+# is the client's app.yaml (customer-wholesaler) line for line; only this
+# header differs: postgres, features.demo instead of features.license, an
+# invented company and the demo logins. Change the body in both.
 
-app: wholesale
+app: pharma_wholesaler
 database: postgres
 
 features:
   auth: true
   permissions: true
-  demo: true
+  companies: true
+  actions: true
+  audit: true
+  accounting: true
+  notifications: true
+  backup: true
+  api_keys: true
+  demo: true            # a public demo: the shared logins stay as they are
 
 theme:
-  primary: "#0E7490"
+  primary: "#0E7C66"
+  secondary: "#C2410C"
   radius: md
-  mode: light
+  mode: auto
   font: inter
+  font_arabic: vazirmatn
 
-ui:
-  nav: side
-  style: modern
-  groups:
-    - label: Diary
-      icon: calendar
-      links: [dashboard]
-      tables: [appointments, clients]
-    - label: Setup
-      icon: settings
-      collapsed: true
-      tables: [services]
-      links: [reports, settings]
+# The businesses this one installation keeps apart. Not multi-tenancy:
+# one owner, several trading companies, one machine, one user list - so
+# the switcher in the header is how somebody who works in two of them
+# moves between them, rather than a second account.
+#
+# Each carries its own catalogue, its own stock, its own parties, its
+# own documents, its own numbering and its own books. What they share is
+# in this file by omission: a table WITHOUT company_scoped is the
+# group's, and the geography tables are the only ones that are - a town
+# is a town in both.
+companies:
+  seed:
+    - { name: "Bamyan Pharma Distribution", code: BPD }
+
+currencies:
+  base: AFN
+  others: [USD, PKR, EUR, IRR, TRY]
+
+i18n:
+  default: en
+  languages: [en, fa, ps]
+  rtl: [fa, ps]
+  calendar: both
+  jalali_names: afghan
+  strings:
+    # Which currency a figure is in, said on the label rather than left
+    # to be worked out. A purchase in dollars used to print its gross in
+    # dollars and its discount in afghanis, in one column, with nothing
+    # distinguishing them - right at rate 1 and wrong on every import.
+    "purchases.gross_total":         { en: "Gross (invoice currency)", fa: "مجموع (ارز فاکتور)", ps: "ټول (د بیلنامې اسعارو)" }
+    "purchases.net_total":           { en: "Net (invoice currency)",   fa: "خالص (ارز فاکتور)", ps: "خالص (د بیلنامې اسعارو)" }
+    "purchases.net_total_base":      { en: "Net (AFN)",                fa: "خالص (افغانی)",     ps: "خالص (افغانۍ)" }
+    "purchases.gross_total_base":    { en: "Gross (AFN)",              fa: "مجموع (افغانی)",    ps: "ټول (افغانۍ)" }
+    "purchases.discount_value":      { en: "Discount (invoice currency)", fa: "تخفیف (ارز فاکتور)", ps: "تخفیف (د بیلنامې اسعارو)" }
+    "purchases.discount_value_base": { en: "Discount (AFN)",           fa: "تخفیف (افغانی)",    ps: "تخفیف (افغانۍ)" }
+    "purchases.bonus_value":         { en: "Bonus value (invoice currency)", fa: "ارزش بونس (ارز فاکتور)", ps: "د بونس ارزښت (د بیلنامې اسعارو)" }
+    "purchases.bonus_value_base":    { en: "Bonus value (AFN)",        fa: "ارزش بونس (افغانی)", ps: "د بونس ارزښت (افغانۍ)" }
+    "purchases.special_discount":    { en: "Special discount (invoice currency)", fa: "تخفیف ویژه (ارز فاکتور)", ps: "ځانګړی تخفیف (د بیلنامې اسعارو)" }
+    "purchases.freight":             { en: "Freight (invoice currency)", fa: "کرایه (ارز فاکتور)", ps: "کرایه (د بیلنامې اسعارو)" }
+    "purchases.other_charges":       { en: "Other charges (invoice currency)", fa: "سایر مصارف (ارز فاکتور)", ps: "نور لګښتونه (د بیلنامې اسعارو)" }
+    # "Cartons" is what the COLUMN is called, and it is not what this
+    # trade calls the figure it enters: a wholesaler here buys in units -
+    # a box, a tin, a pack of strips - and reads "cartons" as something
+    # bigger than what is on the bill. The column keeps its name, because
+    # `packs_to` and the base quantity beside it both read correctly with
+    # it; only the word on the screen changes, which is what a
+    # translation key is for.
+    "purchase_lines.cartons":        { en: "Unit",  fa: "واحد", ps: "واحد" }
+    "purchase_lines.loose_units":    { en: "Loose", fa: "پرچون", ps: "پرچون" }
+    "purchase_lines.units":          { en: "Total units", fa: "مجموع واحدها", ps: "ټول واحدونه" }
+    "sale_invoices.gross_total":     { en: "Gross (invoice currency)", fa: "مجموع (ارز فاکتور)", ps: "ټول (د بیلنامې اسعارو)" }
+    "sale_invoices.net_total":       { en: "Net (invoice currency)",   fa: "خالص (ارز فاکتور)", ps: "خالص (د بیلنامې اسعارو)" }
+    "sale_invoices.net_total_base":  { en: "Net (AFN)",                fa: "خالص (افغانی)",     ps: "خالص (افغانۍ)" }
+    "sale_invoices.discount_value":  { en: "Discount (invoice currency)", fa: "تخفیف (ارز فاکتور)", ps: "تخفیف (د بیلنامې اسعارو)" }
+    "sale_invoices.discount_value_base": { en: "Discount (AFN)",       fa: "تخفیف (افغانی)",    ps: "تخفیف (افغانۍ)" }
+    "sale_invoices.bonus_value":     { en: "Bonus value (invoice currency)", fa: "ارزش بونس (ارز فاکتور)", ps: "د بونس ارزښت (د بیلنامې اسعارو)" }
+    "sale_invoices.bonus_value_base": { en: "Bonus value (AFN)",        fa: "ارزش بونس (افغانی)", ps: "د بونس ارزښت (افغانۍ)" }
+    "sale_invoices.special_discount": { en: "Special discount (invoice currency)", fa: "تخفیف ویژه (ارز فاکتور)", ps: "ځانګړی تخفیف (د بیلنامې اسعارو)" }
+    "sale_invoices.delivery_charges": { en: "Delivery charges (invoice currency)", fa: "مصارف انتقال (ارز فاکتور)", ps: "د لېږد لګښتونه (د بیلنامې اسعارو)" }
+    "language.en": { fa: "انگلیسی", ps: "انګلیسي" }
+    "language.fa": { fa: "دری", ps: "دري" }
+    "language.ps": { fa: "پشتو", ps: "پښتو" }
+    areas: { fa: "مناطق", ps: "سیمې" }
+    batches: { fa: "بچ‌ها", ps: "بچونه" }
+    bookers: { fa: "سفارش‌گیران", ps: "فرمایش اخیستونکي" }
+    bricks: { fa: "بلاک‌ها", ps: "بلاکونه" }
+    cash_accounts: { fa: "حساب‌های نقدی", ps: "نغدي حسابونه" }
+    cash_book: { fa: "کتاب نقدی", ps: "د نغدو کتاب" }
+    suppliers: { fa: "کمپنی‌ها", ps: "کمپنۍ" }
+    supplier_ledger: { fa: "دفتر کمپنی", ps: "د کمپنۍ لیجر" }
+    supplier_vouchers: { fa: "حواله‌های کمپنی", ps: "د کمپنۍ حوالې" }
+    customer_ledger: { fa: "دفتر مشتری", ps: "د پیرودونکي لیجر" }
+    customer_vouchers: { fa: "رسیدهای مشتری", ps: "د پیرودونکي رسیدونه" }
+    customers: { fa: "مشتریان", ps: "پیرودونکي" }
+    dosage_forms: { fa: "اشکال دارویی", ps: "د درملو ډولونه" }
+    expense_heads: { fa: "سرفصل مصارف", ps: "د لګښتونو سرلیکونه" }
+    expenses: { fa: "مصارف", ps: "لګښتونه" }
+    loan_accounts: { fa: "حساب‌های قرضه", ps: "د پور حسابونه" }
+    loan_ledger: { fa: "دفتر قرضه", ps: "د پور لیجر" }
+    loan_transactions: { fa: "معاملات قرضه", ps: "د پور راکړې ورکړې" }
+    product_categories: { fa: "دسته‌بندی اجناس", ps: "د توکو ډلې" }
+    products: { fa: "اقلام دارویی", ps: "درملي توکي" }
+    profit_adjustments: { fa: "تعدیل مفاد", ps: "د ګټې برابرونه" }
+    purchase_lines: { fa: "اقلام خرید", ps: "د پیرود قلمونه" }
+    purchase_return_lines: { fa: "اقلام برگشت خرید", ps: "د پیرود بیرته ستنېدو قلمونه" }
+    purchase_returns: { fa: "برگشت خرید", ps: "د پیرود بیرته ستنېدل" }
+    purchases: { fa: "خرید اجناس", ps: "د توکو پیرود" }
+    sale_invoice_lines: { fa: "اقلام فاکتور فروش", ps: "د پلور بل قلمونه" }
+    sale_orders: { fa: "سفارشات فروش", ps: "د پلور فرمایشونه" }
+    sale_order_lines: { fa: "اقلام سفارش", ps: "د فرمایش قلمونه" }
+    stock_adjustments: { fa: "تعدیل موجودی", ps: "د ذخیرې سموون" }
+    stock_adjustment_lines: { fa: "اقلام تعدیل موجودی", ps: "د ذخیرې د سموون قلمونه" }
+    customer_voucher_lines: { fa: "اقلام رسید مشتری", ps: "د پیرودونکي د رسید قلمونه" }
+    supplier_voucher_lines: { fa: "اقلام حواله کمپنی", ps: "د کمپنۍ د حوالې قلمونه" }
+    expense_lines: { fa: "اقلام مصارف", ps: "د لګښتونو قلمونه" }
+    sale_invoices: { fa: "فاکتورهای فروش", ps: "د پلور بلونه" }
+    sale_return_lines: { fa: "اقلام برگشت فروش", ps: "د پلور بیرته ستنېدو قلمونه" }
+    sale_returns: { fa: "برگشت فروش", ps: "د پلور بیرته ستنېدل" }
+    salesmen: { fa: "فروشندگان", ps: "پلورونکي" }
+    stock_ledger: { fa: "دفتر ستاک", ps: "د ستاک لیجر" }
+    towns: { fa: "شهرها", ps: "ښارونه" }
+    visitors: { fa: "ویزیتورها", ps: "لیدونکي" }
+    "card.Sales Today": { fa: "فروش امروز", ps: "نننی پلور" }
+    "card.Profit Today": { fa: "مفاد امروز", ps: "نننۍ ګټه" }
+    "card.Invoices Today": { fa: "فاکتورهای امروز", ps: "د نن ورځې بلونه" }
+    "card.Market Outstanding": { fa: "طلبات بازار", ps: "د بازار پورونه" }
+    "card.Payable to Suppliers": { fa: "قروض کمپنی‌ها", ps: "کمپنیو ته ورکړې" }
+    "card.Stock Value": { fa: "ارزش ستاک", ps: "د ستاک ارزښت" }
+    "card.Cash Received Today": { fa: "نقد دریافتی امروز", ps: "نن ترلاسه شوي نغدي" }
+    "card.Expenses This Month": { fa: "مصارف این ماه", ps: "د دې میاشتې لګښتونه" }
+    "purchases.status.draft": { fa: "مسوده", ps: "مسوده" }
+    "purchases.status.posted": { fa: "ثبت‌شده", ps: "ثبت شوی" }
+    "purchases.status.cancelled": { fa: "لغو‌شده", ps: "لغوه شوی" }
+    "purchase_returns.status.draft": { fa: "مسوده", ps: "مسوده" }
+    "purchase_returns.status.posted": { fa: "ثبت‌شده", ps: "ثبت شوی" }
+    "purchase_returns.status.cancelled": { fa: "لغو‌شده", ps: "لغوه شوی" }
+    "sale_invoices.status.draft": { fa: "مسوده", ps: "مسوده" }
+    "sale_invoices.status.posted": { fa: "ثبت‌شده", ps: "ثبت شوی" }
+    "sale_invoices.status.delivered": { fa: "تحویل‌شده", ps: "سپارل شوی" }
+    "sale_invoices.status.cancelled": { fa: "لغو‌شده", ps: "لغوه شوی" }
+    "sale_returns.status.draft": { fa: "مسوده", ps: "مسوده" }
+    "sale_returns.status.posted": { fa: "ثبت‌شده", ps: "ثبت شوی" }
+    "sale_returns.status.cancelled": { fa: "لغو‌شده", ps: "لغوه شوی" }
+    "sale_invoices.payment_type.credit": { fa: "نسیه", ps: "پور" }
+    "sale_invoices.payment_type.cash": { fa: "نقد", ps: "نغد" }
+    "transition.purchases.draft.posted": { fa: "ثبت در حسابات", ps: "په حساباتو کې ثبتول" }
+    "transition.purchases.draft.cancelled": { fa: "لغو", ps: "لغوه کول" }
+    "transition.purchases.posted.cancelled": { fa: "لغو و برگشت", ps: "لغوه او بیرته ستنول" }
+    "transition.purchase_returns.draft.posted": { fa: "ثبت در حسابات", ps: "په حساباتو کې ثبتول" }
+    "transition.purchase_returns.draft.cancelled": { fa: "لغو", ps: "لغوه کول" }
+    "transition.purchase_returns.posted.cancelled": { fa: "لغو و برگشت", ps: "لغوه او بیرته ستنول" }
+    "transition.sale_invoices.draft.posted": { fa: "ثبت در حسابات", ps: "په حساباتو کې ثبتول" }
+    "transition.sale_invoices.posted.delivered": { fa: "تحویل داده شد", ps: "وسپارل شو" }
+    "transition.sale_invoices.draft.cancelled": { fa: "لغو", ps: "لغوه کول" }
+    "transition.sale_invoices.posted.cancelled": { fa: "لغو و برگشت", ps: "لغوه او بیرته ستنول" }
+    "transition.sale_invoices.delivered.cancelled": { fa: "لغو و برگشت", ps: "لغوه او بیرته ستنول" }
+    "transition.sale_returns.draft.posted": { fa: "ثبت در حسابات", ps: "په حساباتو کې ثبتول" }
+    "transition.sale_returns.draft.cancelled": { fa: "لغو", ps: "لغوه کول" }
+    "transition.sale_returns.posted.cancelled": { fa: "لغو و برگشت", ps: "لغوه او بیرته ستنول" }
+    "supplier_vouchers.direction.payment": { fa: "پرداخت", ps: "ورکړه" }
+    "supplier_vouchers.direction.refund_received": { fa: "بازپرداخت دریافتی", ps: "بیرته ترلاسه شوې" }
+    "customer_vouchers.direction.receipt": { fa: "دریافت", ps: "ترلاسه کول" }
+    "customer_vouchers.direction.refund_paid": { fa: "بازپرداخت پرداختی", ps: "بیرته ورکړل شوې" }
+    "loan_transactions.direction.given": { fa: "داده‌شده", ps: "ورکړل شوی" }
+    "loan_transactions.direction.received": { fa: "گرفته‌شده", ps: "ترلاسه شوی" }
+    "cash_accounts.kind.cash": { fa: "نقد", ps: "نغد" }
+    "cash_accounts.kind.bank": { fa: "بانک", ps: "بانک" }
+    "cash_accounts.kind.hawala": { fa: "حواله", ps: "حواله" }
+    "customers.customer_type.pharmacy": { fa: "دواخانه", ps: "درملتون" }
+    "customers.customer_type.hospital": { fa: "شفاخانه", ps: "روغتون" }
+    "customers.customer_type.clinic": { fa: "کلینیک", ps: "کلینیک" }
+    "customers.customer_type.sub_distributor": { fa: "توزیع‌کننده فرعی", ps: "فرعي ویشونکی" }
+    "customers.customer_type.doctor": { fa: "داکتر", ps: "ډاکټر" }
+    "customers.customer_type.other": { fa: "سایر", ps: "نور" }
+    "loan_accounts.party_kind.staff": { fa: "کارمند", ps: "کارکوونکی" }
+    "loan_accounts.party_kind.owner": { fa: "مالک", ps: "مالک" }
+    "loan_accounts.party_kind.relative": { fa: "خویشاوند", ps: "خپلوان" }
+    "loan_accounts.party_kind.business": { fa: "تجارتی", ps: "سوداګریز" }
+    "loan_accounts.party_kind.bank": { fa: "بانک", ps: "بانک" }
+    "loan_accounts.party_kind.other": { fa: "سایر", ps: "نور" }
+    "purchase_returns.reason.expiry": { fa: "انقضا", ps: "نېټه تېره" }
+    "purchase_returns.reason.damage": { fa: "خرابی", ps: "زیانمنېدل" }
+    "purchase_returns.reason.wrong_supply": { fa: "تحویل اشتباه", ps: "غلط رسول" }
+    "purchase_returns.reason.short_supply": { fa: "کمبود تحویل", ps: "کم رسول" }
+    "purchase_returns.reason.quality": { fa: "کیفیت", ps: "کیفیت" }
+    "purchase_returns.reason.other": { fa: "سایر", ps: "نور" }
+    "sale_returns.reason.expiry": { fa: "انقضا", ps: "نېټه تېره" }
+    "sale_returns.reason.damage": { fa: "خرابی", ps: "زیانمنېدل" }
+    "sale_returns.reason.wrong_supply": { fa: "تحویل اشتباه", ps: "غلط رسول" }
+    "sale_returns.reason.over_supply": { fa: "تحویل اضافی", ps: "زیات رسول" }
+    "sale_returns.reason.quality": { fa: "کیفیت", ps: "کیفیت" }
+    "sale_returns.reason.customer_request": { fa: "درخواست مشتری", ps: "د پیرودونکي غوښتنه" }
+    "sale_returns.reason.other": { fa: "سایر", ps: "نور" }
+    "profit_adjustments.direction.increase": { fa: "افزایش", ps: "زیاتوالی" }
+    "profit_adjustments.direction.decrease": { fa: "کاهش", ps: "کموالی" }
+    "profit_adjustments.reason.stock_gain": { fa: "افزایش ستاک", ps: "د ستاک زیاتوالی" }
+    "profit_adjustments.reason.stock_loss": { fa: "کاهش ستاک", ps: "د ستاک کموالی" }
+    "profit_adjustments.reason.expiry_writeoff": { fa: "حذف انقضا شده", ps: "د نېټې تېر شوي لیکنه" }
+    "profit_adjustments.reason.damage": { fa: "خرابی", ps: "زیانمنېدل" }
+    "profit_adjustments.reason.rounding": { fa: "گرد کردن", ps: "ګردول" }
+    "profit_adjustments.reason.rate_difference": { fa: "تفاوت نرخ", ps: "د نرخ توپیر" }
+    "profit_adjustments.reason.other": { fa: "سایر", ps: "نور" }
+    "cash_book.doc_type.opening": { fa: "افتتاحیه", ps: "پرانیستې" }
+    "cash_book.doc_type.receipt": { fa: "دریافت", ps: "ترلاسه" }
+    "cash_book.doc_type.payment": { fa: "پرداخت", ps: "ورکړه" }
+    "cash_book.doc_type.expense": { fa: "مصرف", ps: "لګښت" }
+    "cash_book.doc_type.loan": { fa: "قرضه", ps: "پور" }
+    "cash_book.doc_type.adjustment": { fa: "تعدیل", ps: "برابرونه" }
+    "customer_ledger.doc_type.opening": { fa: "افتتاحیه", ps: "پرانیستې" }
+    "customer_ledger.doc_type.sale_invoice": { fa: "فاکتور فروش", ps: "د پلور بل" }
+    "customer_ledger.doc_type.sale_return": { fa: "برگشت فروش", ps: "د پلور بیرته ستنېدل" }
+    "customer_ledger.doc_type.receipt": { fa: "دریافت", ps: "ترلاسه" }
+    "customer_ledger.doc_type.adjustment": { fa: "تعدیل", ps: "برابرونه" }
+    "supplier_ledger.doc_type.opening": { fa: "افتتاحیه", ps: "پرانیستې" }
+    "supplier_ledger.doc_type.purchase": { fa: "خرید", ps: "پیرود" }
+    "supplier_ledger.doc_type.purchase_return": { fa: "برگشت خرید", ps: "د پیرود بیرته ستنېدل" }
+    "supplier_ledger.doc_type.payment": { fa: "پرداخت", ps: "ورکړه" }
+    "supplier_ledger.doc_type.adjustment": { fa: "تعدیل", ps: "برابرونه" }
+    "stock_ledger.doc_type.opening": { fa: "افتتاحیه", ps: "پرانیستې" }
+    "stock_ledger.doc_type.purchase": { fa: "خرید", ps: "پیرود" }
+    "stock_ledger.doc_type.purchase_return": { fa: "برگشت خرید", ps: "د پیرود بیرته ستنېدل" }
+    "stock_ledger.doc_type.sale": { fa: "فروش", ps: "پلور" }
+    "stock_ledger.doc_type.sale_return": { fa: "برگشت فروش", ps: "د پلور بیرته ستنېدل" }
+    "stock_ledger.doc_type.adjustment": { fa: "تعدیل", ps: "برابرونه" }
+    "loan_ledger.doc_type.opening": { fa: "افتتاحیه", ps: "پرانیستې" }
+    "loan_ledger.doc_type.disbursement": { fa: "پرداخت قرضه", ps: "د پور ورکړه" }
+    "loan_ledger.doc_type.repayment": { fa: "بازپرداخت", ps: "بیرته ورکړه" }
+    "loan_ledger.doc_type.adjustment": { fa: "تعدیل", ps: "برابرونه" }
+    "purchases.print.goods_in": { fa: "رسید ورود اجناس", ps: "د توکو د راتلو رسید" }
+    "purchases.print.cost_sheet": { fa: "برگه قیمت تمام‌شده", ps: "د لګښت پاڼه" }
+    "purchase_returns.print.debit_note": { fa: "نوت دبت", ps: "ډېبټ نوټ" }
+    "sale_invoices.print.invoice": { fa: "فاکتور فروش", ps: "د پلور بل" }
+    "sale_invoices.print.delivery_note": { fa: "نوت تحویل", ps: "د سپارلو نوټ" }
+    "sale_invoices.print.gate_pass": { fa: "اجازه خروج", ps: "د وتلو اجازه" }
+    "sale_returns.print.credit_note": { fa: "نوت کریدت", ps: "کریډټ نوټ" }
+    "expenses.print.voucher": { fa: "حواله مصرف", ps: "د لګښت حواله" }
+    "supplier_vouchers.print.voucher": { fa: "حواله پرداخت", ps: "د ورکړې حواله" }
+    "customer_vouchers.print.voucher": { fa: "رسید دریافت", ps: "د ترلاسې رسید" }
+    "loan_transactions.print.voucher": { fa: "حواله قرضه", ps: "د پور حواله" }
+
+settings:
+  public: [app_name, logo]
+  fields:
+    app_name:      { type: string, default: "Pharma Wholesale" }
+    legal_name:    { type: string }
+    logo:          { type: image, accept: [png, jpg, webp], max_size: 1MB }
+    address:       { type: text }
+    phone:         { type: string }
+    phone_2:       { type: string }
+    email:         { type: string }
+    license_no:    { type: string }
+    tin_number:    { type: string }
+    invoice_terms: { type: text, default: "Goods once sold are not returnable without prior approval. Claims within 3 days." }
+    voucher_note:  { type: text }
+    credit_days:   { type: int, default: 30, min: 0 }
+    low_stock_days: { type: int, default: 60, min: 0 }
 
 auth:
   table: users
   identity: username
   password_field: password
+  # Three accounts to open the application with. The storekeeper and
+  # data-entry roles still exist in `roles:` below - accounts for them
+  # are created on the Users page, by name, by whoever is hired.
+  # Change these passwords on the first day; the server says so on every
+  # startup until they are.
   seed:
-    - { username: admin, password: "admin$8", role: admin, name: Owner }
-    - { username: desk,  password: "desk$8",  role: desk,  name: Front Desk }
+    - { username: admin,    password: "admin$8",    role: admin,      name: "Owner" }
+    - { username: manager,  password: "manager$8",  role: manager,    name: "Sales Manager" }
+    - { username: accounts, password: "accounts$8", role: accountant, name: "Accountant" }
+
+audit:
+  tables: "*"
+  events: [create, update, delete]
+
+notifications:
+  retain_days: 180
+
+accounting:
+  currency: AFN
+  accounts:
+    "1000": { name: "Cash in Hand (AFN)",        type: asset }
+    "1010": { name: "Cash in Hand (USD)",        type: asset }
+    "1020": { name: "Cash in Hand (PKR)",        type: asset }
+    "1030": { name: "Bank Account",              type: asset }
+    "1040": { name: "Hawala / Exchange",         type: asset }
+    "1200": { name: "Accounts Receivable",       type: asset }
+    "1300": { name: "Inventory",                 type: asset }
+    "1400": { name: "Loans Receivable",          type: asset }
+    "1500": { name: "Advances to Staff",         type: asset }
+    "2000": { name: "Accounts Payable",          type: liability }
+    "2100": { name: "Loans Payable",             type: liability }
+    "3000": { name: "Owner Equity",              type: equity }
+    "3100": { name: "Retained Earnings",         type: equity }
+    "4000": { name: "Sales Revenue",             type: revenue }
+    "4100": { name: "Sales Returns",             type: revenue }
+    "4200": { name: "Other Income",              type: revenue }
+    "5000": { name: "Cost of Goods Sold",        type: expense }
+    "5100": { name: "Purchase Returns",          type: expense }
+    "5200": { name: "Stock Adjustment",          type: expense }
+    "5300": { name: "Discount Allowed",          type: expense }
+    "6000": { name: "Operating Expenses",        type: expense }
+    "6100": { name: "Rent",                      type: expense, parent: "6000" }
+    "6200": { name: "Salaries and Wages",        type: expense, parent: "6000" }
+    "6300": { name: "Utilities",                 type: expense, parent: "6000" }
+    "6400": { name: "Transport and Freight",     type: expense, parent: "6000" }
+    "6500": { name: "Marketing and Promotion",   type: expense, parent: "6000" }
+    "6600": { name: "Repairs and Maintenance",   type: expense, parent: "6000" }
+    "6700": { name: "Government Fees and Taxes", type: expense, parent: "6000" }
+    "6900": { name: "Miscellaneous Expenses",    type: expense, parent: "6000" }
+
+ui:
+  nav: side
+  style: soft
+  density: comfortable
+  collapsible: true
+  groups:
+    - label: Sales
+      icon: shopping-cart
+      links: [dashboard]
+      tables: [sale_orders, sale_invoices, sale_returns, customer_vouchers, customers]
+    - label: Purchase
+      icon: truck-delivery
+      tables: [purchases, purchase_returns, supplier_vouchers, suppliers]
+    - label: Stock
+      icon: package
+      tables: [products, batches, stock_ledger, stock_adjustments]
+    - label: Accounts
+      icon: calculator
+      tables: [customer_ledger, supplier_ledger, cash_book, expenses, loan_accounts, loan_transactions, loan_ledger, profit_adjustments]
+    - label: Document lines
+      icon: list-details
+      collapsed: true
+      tables: [sale_invoice_lines, sale_return_lines, purchase_lines, purchase_return_lines,
+               customer_voucher_lines, supplier_voucher_lines, expense_lines,
+               stock_adjustment_lines, sale_order_lines]
+    - label: Reports and setup
+      icon: chart-bar
+      collapsed: true
+      links: [reports, accounting, page:masterfile, audit, notifications, settings, users]
+
+pages:
+  masterfile:
+    title: Masterfile
+    icon: database
+    color: gray
+    description: The reference lists every document is built from. Touched once, or once in a while.
+    tables:
+      [product_categories, dosage_forms, towns, areas, bricks, salesmen,
+       bookers, visitors, expense_heads, cash_accounts]
 
 roles:
   admin:
     tables: "*"
-  desk:
+
+  manager:
     tables:
-      appointments: { create: true, read: true, update: true, delete: false }
-      clients:      { create: true, read: true, update: true, delete: false }
-      services:     { read: true }
+      product_categories: { create: true, read: true, update: true, delete: false }
+      dosage_forms:       { create: true, read: true, update: true, delete: false }
+      towns:              { create: true, read: true, update: true, delete: false }
+      areas:              { create: true, read: true, update: true, delete: false }
+      bricks:             { create: true, read: true, update: true, delete: false }
+      salesmen:           { create: true, read: true, update: true, delete: false }
+      bookers:            { create: true, read: true, update: true, delete: false }
+      visitors:           { create: true, read: true, update: true, delete: false }
+      expense_heads:      { read: true }
+      cash_accounts:      { read: true }
+      suppliers:          { create: true, read: true, update: true, delete: false }
+      products:           { create: true, read: true, update: true, delete: false }
+      batches:            { read: true }
+      customers:          { create: true, read: true, update: true, delete: false }
+      sale_invoices:      { create: true, read: true, update: true, delete: true }
+      sale_orders:        { create: true, read: true, update: true, delete: false }
+      sale_order_lines:   { create: true, read: true, update: true, delete: true }
+      sale_invoice_lines: { create: true, read: true, update: true, delete: true }
+      sale_returns:       { create: true, read: true, update: true, delete: true }
+      sale_return_lines:  { create: true, read: true, update: true, delete: true }
+      customer_vouchers:  { create: true, read: true, update: true, delete: false }
+      customer_voucher_lines: { create: true, read: true, update: true, delete: true }
+      purchases:          { create: true, read: true, update: true, delete: false }
+      purchase_lines:     { create: true, read: true, update: true, delete: true }
+      purchase_returns:   { create: true, read: true, update: true, delete: false }
+      purchase_return_lines: { create: true, read: true, update: true, delete: true }
+      supplier_vouchers:   { create: true, read: true, update: true, delete: false }
+      supplier_voucher_lines: { create: true, read: true, update: true, delete: true }
+      expenses:           { create: true, read: true, update: true, delete: false }
+      expense_lines:      { create: true, read: true, update: true, delete: true }
+      loan_accounts:      { read: true }
+      loan_transactions:  { read: true }
+      profit_adjustments: { create: true, read: true, update: true, delete: false }
+      customer_ledger:    { read: true }
+      supplier_ledger:     { read: true }
+      loan_ledger:        { read: true }
+      cash_book:          { read: true }
+      stock_ledger:       { read: true }
+      stock_adjustments:  { create: true, read: true, update: true, delete: false }
+      stock_adjustment_lines: { create: true, read: true, update: true, delete: true }
+      users:              { read: own, update: own }
+
+  accountant:
+    tables:
+      suppliers:          { read: true }
+      products:           { read: true }
+      batches:            { read: true }
+      customers:          { read: true }
+      salesmen:           { read: true }
+      bookers:            { read: true }
+      visitors:           { read: true }
+      towns:              { read: true }
+      areas:              { read: true }
+      bricks:             { read: true }
+      product_categories: { read: true }
+      dosage_forms:       { read: true }
+      expense_heads:      { create: true, read: true, update: true, delete: false }
+      cash_accounts:      { create: true, read: true, update: true, delete: false }
+      sale_invoices:      { read: true }
+      sale_orders:        { read: true }
+      sale_order_lines:   { read: true }
+      sale_invoice_lines: { read: true }
+      sale_returns:       { read: true }
+      sale_return_lines:  { read: true }
+      purchases:          { read: true }
+      purchase_lines:     { read: true }
+      purchase_returns:   { read: true }
+      purchase_return_lines: { read: true }
+      customer_vouchers:  { create: true, read: true, update: true, delete: false }
+      customer_voucher_lines: { create: true, read: true, update: true, delete: true }
+      supplier_vouchers:   { create: true, read: true, update: true, delete: false }
+      supplier_voucher_lines: { create: true, read: true, update: true, delete: true }
+      expenses:           { create: true, read: true, update: true, delete: false }
+      expense_lines:      { create: true, read: true, update: true, delete: true }
+      loan_accounts:      { create: true, read: true, update: true, delete: false }
+      loan_transactions:  { create: true, read: true, update: true, delete: false }
+      profit_adjustments: { create: true, read: true, update: true, delete: false }
+      customer_ledger:    { read: true }
+      supplier_ledger:     { read: true }
+      loan_ledger:        { read: true }
+      cash_book:          { read: true }
+      stock_ledger:       { read: true }
+      stock_adjustments:  { read: true }
+      stock_adjustment_lines: { read: true }
+      users:              { read: own, update: own }
+
+  storekeeper:
+    tables:
+      suppliers:          { read: true }
+      products:           { read: true }
+      product_categories: { read: true }
+      dosage_forms:       { read: true }
+      batches:            { create: true, read: true, update: true, delete: false }
+      purchases:          { create: true, read: true, update: true, delete: false }
+      purchase_lines:     { create: true, read: true, update: true, delete: true }
+      purchase_returns:   { create: true, read: true, update: true, delete: false }
+      purchase_return_lines: { create: true, read: true, update: true, delete: true }
+      stock_ledger:       { read: true }
+      stock_adjustments:  { create: true, read: true, update: true, delete: false }
+      stock_adjustment_lines: { create: true, read: true, update: true, delete: true }
+      sale_invoices:      { read: true }
+      sale_orders:        { read: true }
+      sale_order_lines:   { read: true }
+      sale_invoice_lines: { read: true }
+      customers:          { read: true }
+      users:              { read: own, update: own }
+
+  data_entry:
+    tables:
+      suppliers:          { read: true }
+      products:           { read: true }
+      batches:            { read: true }
+      customers:          { create: true, read: true, update: true, delete: false }
+      towns:              { read: true }
+      areas:              { read: true }
+      bricks:             { read: true }
+      salesmen:           { read: true }
+      bookers:            { read: true }
+      visitors:           { read: true }
+      sale_invoices:      { create: true, read: true, update: true, delete: false }
+      sale_orders:        { create: true, read: true, update: true, delete: false }
+      sale_order_lines:   { create: true, read: true, update: true, delete: true }
+      sale_invoice_lines: { create: true, read: true, update: true, delete: true }
+      sale_returns:       { create: true, read: true, update: true, delete: false }
+      sale_return_lines:  { create: true, read: true, update: true, delete: true }
+      customer_vouchers:  { create: true, read: true, update: true, delete: false }
+      customer_voucher_lines: { create: true, read: true, update: true, delete: true }
+      customer_ledger:    { read: true }
+      stock_ledger:       { read: true }
+      stock_adjustments:  { read: true }
+      stock_adjustment_lines: { read: true }
+      users:              { read: own, update: own }
 
 tables:
-  clients:
-    columns:
-      name:  { type: string, required: true }
-      phone: { type: string, required: true, unique: true }
-    ui:
-      icon: user
-      label: name
-      list: [name, phone]
-      search: [name, phone]
-      sort: name
-    seed:
-      - { name: Sara Ahmadi, phone: "0700 100 200" }
-      - { name: Omid Sultani, phone: "0700 300 400" }
 
-  services:
-    columns:
-      name:    { type: string, required: true, unique: true }
-      minutes: { type: int, required: true, min: 5, default: 30 }
-      price:   { type: decimal, required: true, min: 0 }
-    ui:
-      icon: list-check
-      label: name
-      list: [name, minutes, price]
-      sort: name
-    seed:
-      - { name: Consultation, minutes: 30, price: 500 }
-      - { name: Follow-up, minutes: 15, price: 250 }
+  # ------------------------------------------------------------------
+  # MASTERFILE — reference data
+  # ------------------------------------------------------------------
 
-  appointments:
-    page: calendar
-    calendar:
-      date_field: starts_at
-      title: client
-      color_field: status
+  product_categories:
+    company_scoped: true
     columns:
-      starts_at: { type: datetime, required: true, default: now }
-      status:    { type: enum, values: [booked, arrived, done, no_show], default: booked }
-      notes:     { type: text }
+      name: { type: string, required: true, unique: true }
+      note: { type: text }
+    ui:
+      icon: tags
+      color: violet
+      label: name
+      list: [name, note]
+      search: [name]
+      sort: name
+
+  dosage_forms:
+    company_scoped: true
+    columns:
+      name:         { type: string, required: true, unique: true }
+      abbreviation: { type: string }
+    ui:
+      icon: pill
+      color: grape
+      label: name
+      list: [name, abbreviation]
+      search: [name, abbreviation]
+      sort: name
+
+  towns:
+    columns:
+      name:     { type: string, required: true, unique: true }
+      province: { type: string }
+    ui:
+      icon: building-community
+      color: blue
+      label: name
+      list: [name, province]
+      search: [name, province]
+      sort: name
+      filters:
+        - { field: province, type: contains }
+
+  areas:
+    columns:
+      name: { type: string, required: true }
+      note: { type: string }
     relations:
-      client:  { type: belongs_to, table: clients }
-      service: { type: belongs_to, table: services }
+      town: { type: belongs_to, table: towns }
+    ui:
+      icon: map-2
+      color: cyan
+      label: name
+      list: [name, town, note]
+      search: [name, town]
+      sort: name
+      filters:
+        - { field: town, type: select }
+
+  bricks:
+    columns:
+      name: { type: string, required: true }
+      code: { type: string }
+    relations:
+      area: { type: belongs_to, table: areas }
+    ui:
+      icon: map-pin
+      color: teal
+      label: name
+      list: [name, code, area]
+      search: [name, code, area]
+      sort: name
+      filters:
+        - { field: area, type: select }
+
+  salesmen:
+    company_scoped: true
+    columns:
+      code:            { type: sequence, format: "SM-{###}", manual: allow }
+      name:            { type: string, required: true }
+      phone:           { type: string }
+      id_card_no:      { type: string }
+      address:         { type: text }
+      commission_rate: { type: decimal, default: 0, min: 0, max: 100 }
+      target_amount:   { type: decimal, default: 0, min: 0 }
+      joined_on:       { type: date }
+      active:          { type: boolean, default: true }
+      photo:           { type: image, accept: [png, jpg, webp], max_size: 2MB }
+    relations:
+      town: { type: belongs_to, table: towns }
+    ui:
+      icon: user-star
+      color: orange
+      label: name
+      list: [code, name, phone, town, commission_rate, target_amount, active]
+      search: [code, name, phone]
+      sort: name
+      filters:
+        - { field: town,   type: select }
+        - { field: active, type: boolean }
+
+  bookers:
+    company_scoped: true
+    columns:
+      code:            { type: sequence, format: "BK-{###}", manual: allow }
+      name:            { type: string, required: true }
+      phone:           { type: string }
+      address:         { type: text }
+      commission_rate: { type: decimal, default: 0, min: 0, max: 100 }
+      target_amount:   { type: decimal, default: 0, min: 0 }
+      joined_on:       { type: date }
+      active:          { type: boolean, default: true }
+    relations:
+      town: { type: belongs_to, table: towns }
+    ui:
+      icon: clipboard-list
+      color: lime
+      label: name
+      list: [code, name, phone, town, commission_rate, target_amount, active]
+      search: [code, name, phone]
+      sort: name
+      filters:
+        - { field: town,   type: select }
+        - { field: active, type: boolean }
+
+  visitors:
+    company_scoped: true
+    columns:
+      code:       { type: sequence, format: "VS-{###}", manual: allow }
+      name:       { type: string, required: true }
+      phone:      { type: string }
+      speciality: { type: string }
+      address:    { type: text }
+      active:     { type: boolean, default: true }
+    relations:
+      town: { type: belongs_to, table: towns }
+      area: { type: belongs_to, table: areas }
+    ui:
+      icon: stethoscope
+      color: pink
+      label: name
+      list: [code, name, phone, speciality, town, area, active]
+      search: [code, name, phone, speciality]
+      sort: name
+      filters:
+        - { field: town,   type: select }
+        - { field: area,   type: select }
+        - { field: active, type: boolean }
+
+  expense_heads:
+    company_scoped: true
+    columns:
+      name:         { type: string, required: true, unique: true }
+      # The chart account this posts to. `type: account` rather than a
+      # string: a code typed by hand is a code nobody checks, and the
+      # first thing that noticed was post() refusing a voucher days
+      # later with "account 500 does not exist or is not active".
+      account_code: { type: account, required: true }
+      note:         { type: text }
+    seed:
+      - { name: "Rent",                  account_code: "6100" }
+      - { name: "Salaries and Wages",    account_code: "6200" }
+      - { name: "Utilities",             account_code: "6300" }
+      - { name: "Transport and Freight", account_code: "6400" }
+      - { name: "Marketing",             account_code: "6500" }
+      - { name: "Repairs",               account_code: "6600" }
+      - { name: "Government Fees",       account_code: "6700" }
+      - { name: "Miscellaneous",         account_code: "6900" }
+    ui:
+      icon: receipt-2
+      color: red
+      label: name
+      list: [name, account_code, note]
+      search: [name, account_code]
+      sort: name
+
+  cash_accounts:
+    company_scoped: true
+    columns:
+      name:         { type: string, required: true, unique: true }
+      # The chart account this posts to. `type: account` rather than a
+      # string: a code typed by hand is a code nobody checks, and the
+      # first thing that noticed was post() refusing a voucher days
+      # later with "account 500 does not exist or is not active".
+      account_code: { type: account, required: true }
+      kind:         { type: enum, values: [cash, bank, hawala], default: cash, required: true }
+      currency:     { type: currency, required: true }
+      bank_name:    { type: string }
+      account_no:   { type: string }
+      active:       { type: boolean, default: true }
+    seed:
+      - { name: "Main Cash (AFN)", account_code: "1000", kind: cash,   currency: AFN, active: true }
+      - { name: "Cash Box (USD)",  account_code: "1010", kind: cash,   currency: USD, active: true }
+      - { name: "Cash Box (PKR)",  account_code: "1020", kind: cash,   currency: PKR, active: true }
+      - { name: "Bank Account",    account_code: "1030", kind: bank,   currency: AFN, active: true }
+      - { name: "Hawala Sarafi",   account_code: "1040", kind: hawala, currency: USD, active: true }
+    ui:
+      icon: wallet
+      color: green
+      label: name
+      list: [name, kind, currency, account_code, bank_name, account_no, active]
+      search: [name, bank_name, account_no]
+      sort: name
+      filters:
+        - { field: kind,     type: select }
+        - { field: currency, type: select }
+        - { field: active,   type: boolean }
+
+  # ------------------------------------------------------------------
+  # PARTIES AND CATALOGUE
+  # ------------------------------------------------------------------
+
+  suppliers:
+    company_scoped: true
+    page: detail
+    columns:
+      code:            { type: sequence, format: "S-{####}", manual: allow }
+      name:            { type: string, required: true }
+      contact_person:  { type: string }
+      phone:           { type: string }
+      phone_2:         { type: string }
+      email:           { type: string }
+      address:         { type: text }
+      country:         { type: string, default: "Afghanistan" }
+      default_currency: { type: currency, required: true }
+      credit_days:     { type: int, default: 30, min: 0 }
+      opening_balance: { type: decimal, default: 0 }
+      active:          { type: boolean, default: true }
+      note:            { type: text }
+    relations:
+      ledger_entries: { type: has_many, table: supplier_ledger, foreign_key: supplier_id }
+    computed:
+      balance:     { expr: "opening_balance + coalesce(sum(ledger_entries.net_amount), 0)", type: decimal }
+      entry_count: { expr: "count(ledger_entries)", type: int }
+    actions:
+      on_create:
+        - when: "new.opening_balance != 0"
+          do: post
+          memo: "concat('Opening payable - ', new.name)"
+          lines:
+            - { account: "3000", debit:  "new.opening_balance" }
+            - { account: "2000", credit: "new.opening_balance" }
+    detail:
+      hero: [name, code, balance]
+      groups:
+        - { label: Contact,  fields: [contact_person, phone, phone_2, email, address, country] }
+        - { label: Terms,    fields: [default_currency, credit_days, opening_balance, active] }
+        - { label: Notes,    fields: [note] }
+      related: [ledger_entries]
+    ui:
+      icon: building-factory-2
+      color: indigo
+      label: name
+      list: [code, name, phone, country, default_currency, balance, active]
+      search: [code, name, contact_person, phone]
+      sort: name
+      filters:
+        - { field: default_currency, type: select }
+        - { field: country,          type: contains }
+        - { field: active,           type: boolean }
+        - { field: balance,          type: range }
+
+  products:
+    company_scoped: true
+    columns:
+      code:             { type: sequence, format: "P-{####}", manual: allow }
+      barcode:          { type: string }
+      name:             { type: string, required: true }
+      generic_name:     { type: string }
+      strength:         { type: string }
+      pack_size:        { type: string }
+      units_per_carton: { type: int, default: 1, min: 1 }
+      cost_price:       { type: decimal, default: 0, min: 0 }
+      trade_price:      { type: decimal, default: 0, min: 0 }
+      retail_price:     { type: decimal, default: 0, min: 0 }
+      min_stock:        { type: int, default: 0, min: 0 }
+      rack_no:          { type: string }
+      narcotic:         { type: boolean, default: false }
+      active:           { type: boolean, default: true }
+      photo:            { type: image, accept: [png, jpg, webp], max_size: 2MB }
+    relations:
+      supplier:     { type: belongs_to, table: suppliers }
+      category:    { type: belongs_to, table: product_categories }
+      dosage_form: { type: belongs_to, table: dosage_forms }
+      batches:     { type: has_many, table: batches, foreign_key: product_id }
+    computed:
+      stock:        { expr: "coalesce(sum(batches.quantity), 0)", type: decimal }
+      stock_value:  { expr: "coalesce(sum(batches.quantity), 0) * cost_price", type: decimal }
+      retail_value: { expr: "coalesce(sum(batches.quantity), 0) * trade_price", type: decimal }
+      batch_count:  { expr: "count(batches)", type: int }
+      is_low:       { expr: "coalesce(sum(batches.quantity), 0) <= min_stock", type: boolean }
+      margin_percent: { expr: "trade_price > 0 ? round((trade_price - cost_price) * 100.0 / trade_price, 2) : 0", type: decimal }
+    ui:
+      icon: pill
+      color: teal
+      label: name
+      list: [code, name, supplier, category, pack_size, stock, cost_price, trade_price, stock_value, is_low]
+      search: [code, barcode, name, generic_name, supplier]
+      sort: name
+      filters:
+        - { field: supplier,     type: select }
+        - { field: category,    type: select }
+        - { field: dosage_form, type: select }
+        - { field: barcode,     type: contains }
+        - { field: name,        type: contains }
+        - { field: is_low,      type: boolean }
+        - { field: active,      type: boolean }
+        - { field: narcotic,    type: boolean }
+        - { field: trade_price, type: range }
+
+  batches:
+    company_scoped: true
+    columns:
+      batch_no:    { type: string, required: true }
+      expiry_date: { type: date, required: true }
+      quantity:    { type: int, default: 0 }
+      cost_price:  { type: decimal, default: 0, min: 0 }
+      received_on: { type: date }
+      note:        { type: string }
+    relations:
+      product: { type: belongs_to, table: products }
+    computed:
+      days_to_expiry: { expr: "days_between(today(), expiry_date)", type: int }
+      is_expired:     { expr: "is_past(expiry_date)", type: boolean }
+      stock_value:    { expr: "quantity * cost_price", type: decimal }
+    ui:
+      icon: box
+      color: yellow
+      label: batch_no
+      list: [batch_no, product, expiry_date, days_to_expiry, quantity, cost_price, stock_value, is_expired]
+      search: [batch_no, product]
+      sort: expiry_date
+      filters:
+        - { field: product,     type: select }
+        - { field: batch_no,    type: contains }
+        - { field: expiry_date, type: date_range }
+        - { field: is_expired,  type: boolean }
+        - { field: quantity,    type: range }
+
+  customers:
+    company_scoped: true
+    page: detail
+    columns:
+      code:            { type: sequence, format: "C-{####}", manual: allow }
+      name:            { type: string, required: true }
+      shop_name:       { type: string }
+      customer_type:   { type: enum, values: [pharmacy, hospital, clinic, sub_distributor, doctor, other], default: pharmacy, required: true }
+      phone:           { type: string }
+      phone_2:         { type: string }
+      address:         { type: text }
+      license_no:      { type: string }
+      credit_limit:    { type: decimal, default: 0, min: 0 }
+      credit_days:     { type: int, default: 30, min: 0 }
+      opening_balance: { type: decimal, default: 0 }
+      active:          { type: boolean, default: true }
+      note:            { type: text }
+    relations:
+      town:     { type: belongs_to, table: towns }
+      area:     { type: belongs_to, table: areas }
+      brick:    { type: belongs_to, table: bricks }
+      salesman: { type: belongs_to, table: salesmen }
+      booker:   { type: belongs_to, table: bookers }
+      visitor:  { type: belongs_to, table: visitors }
+      ledger_entries: { type: has_many, table: customer_ledger, foreign_key: customer_id }
+    computed:
+      balance:      { expr: "opening_balance + coalesce(sum(ledger_entries.net_amount), 0)", type: decimal }
+      entry_count:  { expr: "count(ledger_entries)", type: int }
+      over_limit:   { expr: "credit_limit > 0 && (opening_balance + coalesce(sum(ledger_entries.net_amount), 0)) > credit_limit", type: boolean }
+      credit_left:  { expr: "credit_limit - (opening_balance + coalesce(sum(ledger_entries.net_amount), 0))", type: decimal }
+    actions:
+      on_create:
+        - when: "new.opening_balance != 0"
+          do: post
+          memo: "concat('Opening receivable - ', new.name)"
+          lines:
+            - { account: "1200", debit:  "new.opening_balance" }
+            - { account: "3000", credit: "new.opening_balance" }
+    detail:
+      hero: [name, code, balance]
+      groups:
+        - { label: Shop,      fields: [shop_name, customer_type, license_no, phone, phone_2, address] }
+        - { label: Territory, fields: [town, area, brick] }
+        - { label: Field team,fields: [salesman, booker, visitor] }
+        - { label: Credit,    fields: [credit_limit, credit_days, opening_balance, credit_left, over_limit, active] }
+        - { label: Notes,     fields: [note] }
+      related: [ledger_entries]
+    ui:
+      icon: building-store
+      color: blue
+      label: name
+      list: [code, name, shop_name, town, area, salesman, booker, balance, credit_limit, over_limit, active]
+      search: [code, name, shop_name, phone, license_no, town, area, salesman, booker]
+      sort: name
+      filters:
+        - { field: town,          type: select }
+        - { field: area,          type: select }
+        - { field: brick,         type: select }
+        - { field: salesman,      type: select }
+        - { field: booker,        type: select }
+        - { field: visitor,       type: select }
+        - { field: customer_type, type: select }
+        - { field: active,        type: boolean }
+        - { field: over_limit,    type: boolean }
+        - { field: balance,       type: range }
+
+  # ------------------------------------------------------------------
+  # LEDGERS — written by the documents, read as statements
+  # Every figure here is in the base currency (AFN).
+  # ------------------------------------------------------------------
+
+  customer_ledger:
+    company_scoped: true
+    columns:
+      entry_date: { type: date, required: true }
+      doc_type:   { type: enum, values: [opening, sale_invoice, sale_return, receipt, adjustment], default: adjustment, required: true }
+      doc_no:     { type: string }
+      memo:       { type: string }
+      debit:      { type: decimal, default: 0 }
+      credit:     { type: decimal, default: 0 }
+    relations:
+      customer: { type: belongs_to, table: customers }
+    computed:
+      net_amount: { expr: "debit - credit", type: decimal }
+    ui:
+      icon: file-analytics
+      color: blue
+      label: doc_no
+      list: [entry_date, customer, doc_type, doc_no, memo, debit, credit, net_amount]
+      search: [doc_no, memo, customer]
+      sort: entry_date
+      running: { of: net_amount, order: entry_date }
+      filters:
+        - { field: customer,   type: select }
+        - { field: doc_type,   type: select }
+        - { field: entry_date, type: date_range }
+        - { field: doc_no,     type: contains }
+
+  supplier_ledger:
+    company_scoped: true
+    columns:
+      entry_date: { type: date, required: true }
+      doc_type:   { type: enum, values: [opening, purchase, purchase_return, payment, adjustment], default: adjustment, required: true }
+      doc_no:     { type: string }
+      memo:       { type: string }
+      debit:      { type: decimal, default: 0 }
+      credit:     { type: decimal, default: 0 }
+    relations:
+      supplier: { type: belongs_to, table: suppliers }
+    computed:
+      net_amount: { expr: "credit - debit", type: decimal }
+    ui:
+      icon: file-invoice
+      color: indigo
+      label: doc_no
+      list: [entry_date, supplier, doc_type, doc_no, memo, debit, credit, net_amount]
+      search: [doc_no, memo, supplier]
+      sort: entry_date
+      running: { of: net_amount, order: entry_date }
+      filters:
+        - { field: supplier,    type: select }
+        - { field: doc_type,   type: select }
+        - { field: entry_date, type: date_range }
+        - { field: doc_no,     type: contains }
+
+  cash_book:
+    company_scoped: true
+    columns:
+      entry_date:  { type: date, required: true }
+      doc_type:    { type: enum, values: [opening, receipt, payment, expense, loan, adjustment], default: adjustment, required: true }
+      doc_no:      { type: string }
+      description: { type: string }
+      cash_in:     { type: decimal, default: 0 }
+      cash_out:    { type: decimal, default: 0 }
+    relations:
+      cash_account: { type: belongs_to, table: cash_accounts }
+    computed:
+      net_amount: { expr: "cash_in - cash_out", type: decimal }
+    ui:
+      icon: cash
+      color: green
+      label: doc_no
+      list: [entry_date, cash_account, doc_type, doc_no, description, cash_in, cash_out, net_amount]
+      search: [doc_no, description, cash_account]
+      sort: entry_date
+      running: { of: net_amount, order: entry_date }
+      # What the filtered entries add up to, under the list and at the foot
+      # of the printed cash book: in, out, net, brought forward and closing,
+      # then per cash box and per kind of entry.
+      summary:
+        totals: [cash_in, cash_out, net_amount]
+        by: [cash_account, doc_type]
+      filters:
+        - { field: cash_account, type: select }
+        - { field: doc_type,     type: select }
+        - { field: entry_date,   type: date_range }
+        - { field: doc_no,       type: contains }
+
+  stock_ledger:
+    company_scoped: true
+    columns:
+      entry_date: { type: date, required: true }
+      doc_type:   { type: enum, values: [opening, purchase, purchase_return, sale, sale_return, adjustment], default: adjustment, required: true }
+      doc_no:     { type: string }
+      memo:       { type: string }
+      in_qty:     { type: int, default: 0 }
+      out_qty:    { type: int, default: 0 }
+      rate:       { type: decimal, default: 0 }
+    relations:
+      product: { type: belongs_to, table: products }
+      batch:   { type: belongs_to, table: batches, on_delete: set_null }
+    computed:
+      movement: { expr: "in_qty - out_qty", type: int }
+      value:    { expr: "(in_qty - out_qty) * rate", type: decimal }
+    ui:
+      icon: arrows-exchange
+      color: yellow
+      label: doc_no
+      list: [entry_date, product, batch, doc_type, doc_no, in_qty, out_qty, movement, rate, value]
+      search: [doc_no, memo, product, batch]
+      sort: entry_date
+      running: { of: movement, order: entry_date }
+      filters:
+        - { field: product,    type: select }
+        - { field: batch,      type: select }
+        - { field: doc_type,   type: select }
+        - { field: entry_date, type: date_range }
+        - { field: doc_no,     type: contains }
+
+  loan_ledger:
+    company_scoped: true
+    columns:
+      entry_date:  { type: date, required: true }
+      doc_type:    { type: enum, values: [opening, disbursement, repayment, adjustment], default: adjustment, required: true }
+      doc_no:      { type: string }
+      description: { type: string }
+      debit:       { type: decimal, default: 0 }
+      credit:      { type: decimal, default: 0 }
+    relations:
+      loan_account: { type: belongs_to, table: loan_accounts }
+    computed:
+      net_amount: { expr: "debit - credit", type: decimal }
+    ui:
+      icon: businessplan
+      color: grape
+      label: doc_no
+      list: [entry_date, loan_account, doc_type, doc_no, description, debit, credit, net_amount]
+      search: [doc_no, description, loan_account]
+      sort: entry_date
+      running: { of: net_amount, order: entry_date }
+      filters:
+        - { field: loan_account, type: select }
+        - { field: doc_type,     type: select }
+        - { field: entry_date,   type: date_range }
+
+  # ------------------------------------------------------------------
+  # LOAN ACCOUNTS
+  # ------------------------------------------------------------------
+
+  loan_accounts:
+    company_scoped: true
+    page: detail
+    columns:
+      code:            { type: sequence, format: "LN-{####}", manual: allow }
+      name:            { type: string, required: true }
+      party_kind:      { type: enum, values: [staff, owner, relative, business, bank, other], default: other, required: true }
+      phone:           { type: string }
+      address:         { type: text }
+      opening_balance: { type: decimal, default: 0 }
+      active:          { type: boolean, default: true }
+      note:            { type: text }
+    relations:
+      entries: { type: has_many, table: loan_ledger, foreign_key: loan_account_id }
+    computed:
+      balance:     { expr: "opening_balance + coalesce(sum(entries.net_amount), 0)", type: decimal }
+      entry_count: { expr: "count(entries)", type: int }
+      is_owed_to_us: { expr: "(opening_balance + coalesce(sum(entries.net_amount), 0)) > 0", type: boolean }
+    actions:
+      on_create:
+        - when: "new.opening_balance > 0"
+          do: post
+          memo: "concat('Opening loan receivable - ', new.name)"
+          lines:
+            - { account: "1400", debit:  "new.opening_balance" }
+            - { account: "3000", credit: "new.opening_balance" }
+        - when: "new.opening_balance < 0"
+          do: post
+          memo: "concat('Opening loan payable - ', new.name)"
+          lines:
+            - { account: "3000", debit:  "0 - new.opening_balance" }
+            - { account: "2100", credit: "0 - new.opening_balance" }
+    detail:
+      hero: [name, code, balance]
+      groups:
+        - { label: Party,   fields: [party_kind, phone, address, active] }
+        - { label: Balance, fields: [opening_balance, balance, is_owed_to_us, entry_count] }
+        - { label: Notes,   fields: [note] }
+      related: [entries]
+    ui:
+      icon: coins
+      color: grape
+      label: name
+      list: [code, name, party_kind, phone, opening_balance, balance, is_owed_to_us, active]
+      search: [code, name, phone]
+      sort: name
+      filters:
+        - { field: party_kind,    type: select }
+        - { field: active,        type: boolean }
+        - { field: is_owed_to_us, type: boolean }
+        - { field: balance,       type: range }
+
+  loan_transactions:
+    company_scoped: true
+    soft_delete: true
+    rate_from: exchange_rate
+    columns:
+      voucher_no:    { type: sequence, format: "LN-{YYYY}-{####}", reset: yearly }
+      entry_date:    { type: date, required: true }
+      direction:     { type: enum, values: [given, received], default: given, required: true }
+      currency:      { type: currency, required: true }
+      exchange_rate: { type: decimal, default: 1, min: 0 }
+      amount:        { type: decimal, required: true, min: 0, converts_to: amount_base }
+      amount_base:   { type: decimal, default: 0 }
+      description:   { type: string }
+      ref_no:        { type: string }
+    relations:
+      loan_account: { type: belongs_to, table: loan_accounts }
+      cash_account: { type: belongs_to, table: cash_accounts }
+    actions:
+      on_create:
+        - do: insert
+          table: loan_ledger
+          set:
+            loan_account_id: "new.loan_account_id"
+            entry_date:      "new.entry_date"
+            doc_type:        "new.direction == 'given' ? 'disbursement' : 'repayment'"
+            doc_no:          "new.voucher_no"
+            description:     "new.description"
+            debit:           "new.direction == 'given' ? new.amount_base : 0"
+            credit:          "new.direction == 'received' ? new.amount_base : 0"
+        - do: insert
+          table: cash_book
+          set:
+            cash_account_id: "new.cash_account_id"
+            entry_date:      "new.entry_date"
+            doc_type:        "'loan'"
+            doc_no:          "new.voucher_no"
+            description:     "concat('Loan ', new.direction, ' - ', loan_account.name)"
+            cash_in:         "new.direction == 'received' ? new.amount_base : 0"
+            cash_out:        "new.direction == 'given' ? new.amount_base : 0"
+        - when: "new.direction == 'given'"
+          do: post
+          memo: "concat('Loan given - ', loan_account.name, ' ', new.voucher_no)"
+          lines:
+            - { account: "1400",                       debit:  "new.amount_base" }
+            - { account: "cash_account.account_code",  credit: "new.amount_base" }
+        - when: "new.direction == 'received'"
+          do: post
+          memo: "concat('Loan received - ', loan_account.name, ' ', new.voucher_no)"
+          lines:
+            - { account: "cash_account.account_code",  debit:  "new.amount_base" }
+            - { account: "1400",                       credit: "new.amount_base" }
+    print:
+      voucher:
+        title: "Loan Voucher"
+        paper: a5
+        copies: [Original, Office Copy]
+        blocks:
+          - { block: letterhead }
+          - { block: meta, fields: [voucher_no, entry_date, loan_account, direction, cash_account, currency, exchange_rate, amount, amount_base, ref_no] }
+          - { block: amount_in_words, of: amount_base }
+          - { block: notes, field: description }
+          - { block: spacer, size: lg }
+          - { block: signatures, names: [Received by, Paid by, Authorised by] }
+    ui:
+      icon: transfer
+      color: grape
+      label: voucher_no
+      amount_in_words: amount_base
+      list: [voucher_no, entry_date, loan_account, direction, cash_account, currency, amount, amount_base, description]
+      search: [voucher_no, description, ref_no, loan_account]
+      sort: entry_date
+      filters:
+        - { field: loan_account, type: select }
+        - { field: cash_account, type: select }
+        - { field: direction,    type: select }
+        - { field: currency,     type: select }
+        - { field: entry_date,   type: date_range }
+        - { field: amount_base,  type: range }
+
+  # ------------------------------------------------------------------
+  # EXPENSES AND PROFIT ADJUSTMENT
+  # ------------------------------------------------------------------
+
+  # An expense voucher, not an expense. A day's petty cash is rent,
+  # fuel, tea and a repair - four heads, one cash box, one signature -
+  # and entering it as four vouchers produced four numbers that had to
+  # be added back together to reconcile against one withdrawal.
+  expenses:
+    company_scoped: true
+    page: document
+    soft_delete: true
+    duplicate: true
+    columns:
+      voucher_no:    { type: sequence, format: "EXP-{YYYY}-{####}", reset: yearly }
+      expense_date:  { type: date, required: true }
+      description:   { type: string, required: true }
+      currency:      { type: currency, required: true }
+      exchange_rate: { type: decimal, default: 1, min: 0 }
+      ref_no:        { type: string }
+      note:          { type: text }
+    relations:
+      salesman:      { type: belongs_to, table: salesmen }
+      expense_lines: { type: has_many, table: expense_lines, foreign_key: expense_id }
+    computed:
+      total_amount: { expr: "coalesce(sum(expense_lines.amount), 0)", type: decimal }
+      total_base:   { expr: "coalesce(sum(expense_lines.amount_base), 0)", type: decimal }
+      line_count:   { expr: "count(expense_lines)", type: int }
+    document:
+      lines: expense_lines
+      header: [expense_date, description, salesman, currency, exchange_rate, ref_no, note]
+      totals: [total_amount, total_base, line_count]
+      line_fields: [expense_head, cash_account, amount, description]
+      line_total: line_amount
+    print:
+      voucher:
+        title: "Expense Voucher"
+        blocks:
+          - { block: letterhead }
+          - { block: meta, fields: [voucher_no, expense_date, description, salesman, currency, exchange_rate, ref_no] }
+          - { block: lines, columns: [expense_head, cash_account, amount, description], numbered: true }
+          - { block: totals, fields: [total_amount, total_base] }
+          - { block: amount_in_words, of: total_base }
+          - { block: notes, field: note }
+          - { block: signatures, names: [Received by, Paid by, Approved by] }
+    ui:
+      icon: receipt-2
+      color: red
+      label: voucher_no
+      amount_in_words: total_base
+      list: [voucher_no, expense_date, description, salesman, currency, line_count, total_amount, total_base]
+      search: [voucher_no, description, ref_no]
+      sort: expense_date
+      filters:
+        - { field: salesman,     type: select }
+        - { field: currency,     type: select }
+        - { field: expense_date, type: date_range }
+        - { field: total_base,   type: range }
+
+  expense_lines:
+    company_scoped: true
+    rate_from: expense.exchange_rate
+    columns:
+      amount:      { type: decimal, required: true, min: 0, converts_to: amount_base }
+      amount_base: { type: decimal, default: 0 }
+      description: { type: string }
+    relations:
+      expense:      { type: belongs_to, table: expenses }
+      expense_head: { type: belongs_to, table: expense_heads }
+      cash_account: { type: belongs_to, table: cash_accounts }
+    computed:
+      line_amount: { expr: "amount_base", type: decimal }
+    actions:
+      on_create:
+        - guard: "new.amount > 0"
+          error: "An expense line has to carry an amount."
+        - do: insert
+          table: cash_book
+          set:
+            cash_account_id: "new.cash_account_id"
+            entry_date:      "expense.expense_date"
+            doc_type:        "'expense'"
+            doc_no:          "expense.voucher_no"
+            description:     "concat(expense_head.name, ' - ', expense.description)"
+            cash_in:         "0"
+            cash_out:        "new.amount_base"
+        # Both accounts are one relation away from this line, which is
+        # the whole reason the cash box is named here rather than on the
+        # voucher: a posting rule resolves an account one hop out, and a
+        # header's relation is two.
+        - do: post
+          memo: "concat('Expense ', expense.voucher_no, ' - ', expense_head.name)"
+          lines:
+            - { account: "expense_head.account_code", debit:  "new.amount_base" }
+            - { account: "cash_account.account_code", credit: "new.amount_base" }
+      on_delete:
+        - do: insert
+          table: cash_book
+          set:
+            cash_account_id: "old.cash_account_id"
+            entry_date:      "today()"
+            doc_type:        "'adjustment'"
+            doc_no:          "'EXP line removed'"
+            description:     "'Expense line removed'"
+            cash_in:         "old.amount_base"
+            cash_out:        "0"
+        - do: post
+          memo: "concat('Reversal of expense line ', expense.voucher_no)"
+          lines:
+            - { account: "cash_account.account_code", debit:  "old.amount_base" }
+            - { account: "expense_head.account_code", credit: "old.amount_base" }
+    ui:
+      icon: list-details
+      color: red
+      label: id
+      list: [expense, expense_head, cash_account, amount, amount_base, description]
+      search: [description, expense_head]
+      sort: id
+      filters:
+        - { field: expense,      type: select }
+        - { field: expense_head, type: select }
+        - { field: cash_account, type: select }
+        - { field: amount_base,  type: range }
+
+  # What a physical count found, written down.
+  #
+  # Stock moved without a document before this - a batch's quantity was
+  # edited on its own form and nothing anywhere said why, so the item's
+  # own history had a step in it that no row explained and `appgen
+  # doctor` could only report as drift. An adjustment is the document
+  # that explains the step: a reason, a date, a signature, and one line
+  # per lot.
+  #
+  # It is a run rather than a single correction because a count is: a
+  # storekeeper walks a shelf and comes back with eleven discrepancies,
+  # and eleven separate corrections is eleven things to approve.
+  #
+  # The claim on the manufacturer is a REPORT, not a column. Every lot
+  # already knows its product and every product knows its supplier, so
+  # "what do we claim from Getz this quarter" is that report grouped by
+  # product.supplier.name - and a supplier column here would be a second
+  # answer to a question the catalogue already answers, free to
+  # disagree with it.
+  stock_adjustments:
+    company_scoped: true
+    page: document
+    soft_delete: true
+    columns:
+      adjustment_no:   { type: sequence, format: "SA-{YYYY}-{####}", reset: yearly }
+      adjustment_date: { type: date, required: true }
+      reason:          { type: enum, values: [physical_count, damage, expiry_writeoff, theft, sample_issued, free_supply, correction, other], default: physical_count, required: true }
+      status:          { type: enum, values: [draft, posted, cancelled], default: draft, required: true }
+      claimable:       { type: boolean, default: false }
+      reference:       { type: string }
+      note:            { type: text }
+    relations:
+      approved_by:            { type: belongs_to, table: salesmen }
+      stock_adjustment_lines: { type: has_many, table: stock_adjustment_lines, foreign_key: stock_adjustment_id }
+    computed:
+      line_count:    { expr: "count(stock_adjustment_lines)", type: int }
+      units_in:      { expr: "coalesce(sum(stock_adjustment_lines.in_units), 0)", type: decimal }
+      units_out:     { expr: "coalesce(sum(stock_adjustment_lines.out_units), 0)", type: decimal }
+      value_in:      { expr: "coalesce(sum(stock_adjustment_lines.value_in), 0)", type: decimal }
+      value_out:     { expr: "coalesce(sum(stock_adjustment_lines.value_out), 0)", type: decimal }
+      net_value:     { expr: "coalesce(sum(stock_adjustment_lines.line_value), 0)", type: decimal }
+    document:
+      lines: stock_adjustment_lines
+      header: [adjustment_date, reason, claimable, approved_by, reference, note]
+      totals: [line_count, units_in, units_out, value_in, value_out, net_value]
+      line_fields: [product, batch, direction, units, cost_price, line_reason]
+      line_default:
+        batch: { rule: first_expiring, by: expiry_date, scope: product }
+    # The stock moves when the lines are saved, because by then somebody
+    # has already counted the shelf and the shelf is what it is. The
+    # BOOKS move when the document is posted, which is the same division
+    # every other document in this schema draws and for the same reason:
+    # a physical fact and an accounting entry are approved by different
+    # people.
     workflow:
       field: status
       transitions:
-        - { from: booked,  to: arrived, label: "Arrived" }
-        - { from: arrived, to: done,    label: "Done", icon: check }
-        - { from: booked,  to: no_show, label: "Did not come", color: red }
+        - { from: draft, to: posted, label: "Post to accounts", icon: check, color: green,
+            guard: "line_count > 0", error: "An adjustment with no lines has nothing to post" }
+        - { from: draft, to: cancelled, label: "Cancel", icon: circle-x, color: red, confirm: true }
+    actions:
+      on_update:
+        # A shortage is stock the business no longer owns, so inventory
+        # falls and the loss lands in 5200. A surplus is the mirror.
+        # Both sides are written every time and one of them is zero,
+        # which keeps the entry balanced without a rule per reason.
+        - when: "new.status == 'posted' && old.status != 'posted'"
+          do: post
+          memo: "concat('Stock adjustment ', new.adjustment_no, ' - ', new.reason)"
+          lines:
+            - { account: "5200", debit:  "new.value_out" }
+            - { account: "1300", credit: "new.value_out" }
+            - { account: "1300", debit:  "new.value_in" }
+            - { account: "5200", credit: "new.value_in" }
+        - when: "new.status == 'posted' && old.status != 'posted' && new.net_value < 0"
+          do: notify
+          to: { role: manager }
+          level: warning
+          title: "concat('Stock written off: ', new.adjustment_no)"
+          body:  "concat(new.units_out, ' units, worth ', new.value_out, ' AFN, taken off the books.')"
+          link: stock_adjustments
+          link_id: "new.id"
+    print:
+      sheet:
+        title: "Stock Adjustment Note"
+        blocks:
+          - { block: letterhead }
+          - { block: meta, fields: [adjustment_no, adjustment_date, reason, status, claimable, approved_by, reference] }
+          - { block: lines, columns: [product, batch, direction, units, cost_price, line_reason], numbered: true }
+          - { block: totals, fields: [units_in, units_out, value_in, value_out, net_value] }
+          - { block: notes, field: note }
+          - { block: spacer, size: lg }
+          - { block: signatures, names: [Counted by, Checked by, Approved by] }
+      count_sheet:
+        title: "Physical Count Sheet"
+        paper: a4
+        orientation: landscape
+        blocks:
+          - { block: letterhead }
+          - { block: meta, fields: [adjustment_no, adjustment_date, reason] }
+          - { block: lines, columns: [product, batch, units], amount: false, numbered: true }
+          - { block: spacer, size: lg }
+          - { block: signatures, names: [Counted by, Verified by] }
     ui:
-      icon: calendar-event
-      form: [client, service, starts_at]
-      list: [starts_at, client, service, status]
-      sort: starts_at
+      icon: adjustments
+      color: orange
+      label: adjustment_no
+      list: [adjustment_no, adjustment_date, reason, status, claimable, line_count, units_in, units_out, net_value]
+      search: [adjustment_no, reference, note]
+      sort: adjustment_date
       filters:
-        - { field: status, type: select }
-    seed:
-      - { client_id: 1, service_id: 1, starts_at: "2026-09-21 09:00:00", status: done }
-      - { client_id: 2, service_id: 2, starts_at: "2026-09-23 10:30:00", status: booked }
+        - { field: reason,          type: select }
+        - { field: status,          type: select }
+        - { field: claimable,       type: boolean }
+        - { field: approved_by,     type: select }
+        - { field: adjustment_date, type: date_range }
+        - { field: net_value,       type: range }
+
+  stock_adjustment_lines:
+    company_scoped: true
+    columns:
+      direction:   { type: enum, values: [increase, decrease], default: decrease, required: true }
+      units:       { type: int, required: true, min: 1 }
+      cost_price:  { type: decimal, default: 0, min: 0 }
+      line_reason: { type: string }
+    relations:
+      stock_adjustment: { type: belongs_to, table: stock_adjustments }
+      product:          { type: belongs_to, table: products }
+      batch:            { type: belongs_to, table: batches }
+    computed:
+      # Signed, so a run that finds two shortages and one surplus adds
+      # up to what the count actually cost. The two one-sided figures
+      # beside it are what the JOURNAL needs, because a debit and a
+      # credit are not one signed number.
+      in_units:   { expr: "direction == 'increase' ? units : 0", type: int }
+      out_units:  { expr: "direction == 'decrease' ? units : 0", type: int }
+      value_in:   { expr: "direction == 'increase' ? units * cost_price : 0", type: decimal }
+      value_out:  { expr: "direction == 'decrease' ? units * cost_price : 0", type: decimal }
+      line_value: { expr: "direction == 'increase' ? units * cost_price : -(units * cost_price)", type: decimal }
+    actions:
+      on_create:
+        - guard: "new.units > 0"
+          error: "An adjustment line has to move at least one unit."
+        - do: update
+          table: batches
+          where: "id == new.batch_id"
+          set:
+            quantity: "quantity + (new.direction == 'increase' ? new.units : -new.units)"
+        - do: insert
+          table: stock_ledger
+          set:
+            product_id: "new.product_id"
+            batch_id:   "new.batch_id"
+            entry_date: "stock_adjustment.adjustment_date"
+            doc_type:   "'adjustment'"
+            doc_no:     "stock_adjustment.adjustment_no"
+            memo:       "concat(stock_adjustment.reason, coalesce(concat(' - ', new.line_reason), ''))"
+            in_qty:     "new.direction == 'increase' ? new.units : 0"
+            out_qty:    "new.direction == 'decrease' ? new.units : 0"
+            rate:       "new.cost_price"
+      on_update:
+        - do: update
+          table: batches
+          where: "id == old.batch_id"
+          set:
+            quantity: "quantity - (old.direction == 'increase' ? old.units : -old.units)"
+        - do: update
+          table: batches
+          where: "id == new.batch_id"
+          set:
+            quantity: "quantity + (new.direction == 'increase' ? new.units : -new.units)"
+      on_delete:
+        - do: update
+          table: batches
+          where: "id == old.batch_id"
+          set:
+            quantity: "quantity - (old.direction == 'increase' ? old.units : -old.units)"
+        - do: insert
+          table: stock_ledger
+          set:
+            product_id: "old.product_id"
+            batch_id:   "old.batch_id"
+            entry_date: "today()"
+            doc_type:   "'adjustment'"
+            doc_no:     "'SA line removed'"
+            memo:       "'Stock adjustment line removed'"
+            in_qty:     "old.direction == 'decrease' ? old.units : 0"
+            out_qty:    "old.direction == 'increase' ? old.units : 0"
+            rate:       "old.cost_price"
+    ui:
+      icon: list-details
+      color: orange
+      label: id
+      list: [stock_adjustment, product, batch, direction, units, cost_price, line_value, line_reason]
+      search: [line_reason, product, batch]
+      sort: id
+      filters:
+        - { field: stock_adjustment, type: select }
+        - { field: product,          type: select }
+        - { field: batch,            type: select }
+        - { field: direction,        type: select }
+        - { field: units,            type: range }
+
+  profit_adjustments:
+    company_scoped: true
+    soft_delete: true
+    columns:
+      voucher_no:      { type: sequence, format: "PA-{YYYY}-{####}", reset: yearly }
+      entry_date:      { type: date, required: true }
+      direction:       { type: enum, values: [increase, decrease], default: increase, required: true }
+      reason:          { type: enum, values: [stock_gain, stock_loss, expiry_writeoff, damage, rounding, rate_difference, other], default: other, required: true }
+      amount:          { type: decimal, required: true, min: 0 }
+      description:     { type: string, required: true }
+      note:            { type: text }
+    relations:
+      product: { type: belongs_to, table: products }
+    actions:
+      on_create:
+        - when: "new.direction == 'increase'"
+          do: post
+          memo: "concat('Profit adjustment (increase) ', new.voucher_no)"
+          lines:
+            - { account: "1300", debit:  "new.amount" }
+            - { account: "5200", credit: "new.amount" }
+        - when: "new.direction == 'decrease'"
+          do: post
+          memo: "concat('Profit adjustment (decrease) ', new.voucher_no)"
+          lines:
+            - { account: "5200", debit:  "new.amount" }
+            - { account: "1300", credit: "new.amount" }
+    ui:
+      icon: adjustments
+      color: orange
+      label: voucher_no
+      amount_in_words: amount
+      list: [voucher_no, entry_date, direction, reason, product, amount, description]
+      search: [voucher_no, description, product]
+      sort: entry_date
+      filters:
+        - { field: direction,  type: select }
+        - { field: reason,     type: select }
+        - { field: product,    type: select }
+        - { field: entry_date, type: date_range }
+        - { field: amount,     type: range }
+
+  # ------------------------------------------------------------------
+  # PURCHASE SIDE — purchase stock, purchase return, supplier voucher
+  # Stock moves when the document is saved (the goods are physically in).
+  # Money moves when the document is POSTED.
+  # ------------------------------------------------------------------
+
+  purchases:
+    company_scoped: true
+    page: document
+    soft_delete: true
+    duplicate: true
+    columns:
+      purchase_no:    { type: sequence, format: "PUR-{YYYY}-{#####}", reset: yearly }
+      bill_no:        { type: string }
+      purchase_date:  { type: date, required: true }
+      due_date:       { type: date }
+      currency:       { type: currency, required: true }
+      exchange_rate:  { type: decimal, default: 1, min: 0 }
+      special_discount: { type: decimal, default: 0, min: 0 }
+      freight:        { type: decimal, default: 0, min: 0 }
+      other_charges:  { type: decimal, default: 0, min: 0 }
+      status:         { type: enum, values: [draft, posted, cancelled], default: draft, required: true }
+      posted_total:   { type: decimal, default: 0 }
+      note:           { type: text }
+    relations:
+      supplier:        { type: belongs_to, table: suppliers }
+      purchase_lines: { type: has_many, table: purchase_lines, foreign_key: purchase_id }
+    computed:
+      gross_total:    { expr: "coalesce(sum(purchase_lines.line_total), 0)", type: decimal }
+      net_total:      { expr: "coalesce(sum(purchase_lines.line_total), 0) - special_discount + freight + other_charges", type: decimal }
+      net_total_base: { expr: "(coalesce(sum(purchase_lines.line_total), 0) - special_discount + freight + other_charges) * exchange_rate", type: decimal }
+      item_count:     { expr: "count(purchase_lines)", type: int }
+      total_units:    { expr: "coalesce(sum(purchase_lines.units), 0)", type: decimal }
+      total_bonus:    { expr: "coalesce(sum(purchase_lines.bonus_units), 0)", type: decimal }
+      bonus_value:         { expr: "coalesce(sum(purchase_lines.bonus_value), 0)", type: decimal }
+      bonus_value_base:    { expr: "coalesce(sum(purchase_lines.bonus_value_base), 0)", type: decimal }
+      discount_value:      { expr: "coalesce(sum(purchase_lines.discount_amount), 0)", type: decimal }
+      discount_value_base: { expr: "coalesce(sum(purchase_lines.discount_amount_base), 0)", type: decimal }
+      # What the books will carry. The charges below are entered in the
+      # document's currency, which is why they are inside the conversion
+      # rather than added after it.
+      gross_total_base:    { expr: "coalesce(sum(purchase_lines.line_total_base), 0)", type: decimal }
+    document:
+      lines: purchase_lines
+      header: [supplier, purchase_date, bill_no, due_date, currency, exchange_rate, special_discount, freight, other_charges, note]
+      totals: [gross_total, net_total, gross_total_base, net_total_base, discount_value, bonus_value, item_count, total_units, total_bonus]
+      line_fields: [product, batch_no, expiry_date, cartons, loose_units, bonus_units, cost_price, discount_percent, trade_price]
+      line_total: line_total
+      scan: { field: product, by: barcode }
+    workflow:
+      field: status
+      transitions:
+        - { from: draft,  to: posted, label: "Post to accounts", icon: check, color: green,
+            guard: "net_total_base > 0",
+            error: "A purchase with no value cannot be posted" }
+        - { from: draft,  to: cancelled, label: "Cancel", icon: circle-x, color: red, confirm: true }
+        - { from: posted, to: cancelled, label: "Cancel and reverse", icon: receipt-refund, color: red,
+            confirm: true, roles: [admin, manager] }
+    actions:
+      on_update:
+        - when: "new.status == 'posted' && old.status != 'posted'"
+          do: update
+          table: purchases
+          where: "id == new.id"
+          set:
+            posted_total: "new.net_total_base"
+        - when: "new.status == 'posted' && old.status != 'posted'"
+          do: insert
+          table: supplier_ledger
+          set:
+            supplier_id: "new.supplier_id"
+            entry_date: "new.purchase_date"
+            doc_type:   "'purchase'"
+            doc_no:     "new.purchase_no"
+            memo:       "concat('Purchase ', new.purchase_no)"
+            debit:      "0"
+            credit:     "new.net_total_base"
+        - when: "new.status == 'posted' && old.status != 'posted'"
+          do: post
+          memo: "concat('Purchase ', new.purchase_no, ' - ', supplier.name)"
+          lines:
+            - { account: "1300", debit:  "new.net_total_base" }
+            - { account: "2000", credit: "new.net_total_base" }
+        - when: "new.status == 'cancelled' && old.status == 'posted'"
+          do: insert
+          table: supplier_ledger
+          set:
+            supplier_id: "new.supplier_id"
+            entry_date: "today()"
+            doc_type:   "'adjustment'"
+            doc_no:     "new.purchase_no"
+            memo:       "concat('Cancelled purchase ', new.purchase_no)"
+            debit:      "old.posted_total"
+            credit:     "0"
+        - when: "new.status == 'cancelled' && old.status == 'posted'"
+          do: post
+          memo: "concat('Reversal of purchase ', new.purchase_no)"
+          lines:
+            - { account: "2000", debit:  "old.posted_total" }
+            - { account: "1300", credit: "old.posted_total" }
+    print:
+      goods_in:
+        title: "Goods Received Note"
+        blocks:
+          - { block: letterhead }
+          - { block: meta, fields: [purchase_no, purchase_date, supplier, bill_no, currency, exchange_rate] }
+          - { block: lines, columns: [product, batch_no, expiry_date, cartons, loose_units, units, bonus_units, cost_price, discount_percent], numbered: true }
+          - { block: totals, fields: [gross_total, net_total, net_total_base, total_units, total_bonus] }
+          - { block: amount_in_words, of: net_total_base }
+          - { block: notes, field: note }
+          - { block: spacer, size: lg }
+          - { block: signatures, names: [Received by, Store keeper, Checked by] }
+      cost_sheet:
+        title: "Purchase Cost Sheet"
+        orientation: landscape
+        blocks:
+          - { block: letterhead }
+          - { block: meta, fields: [purchase_no, purchase_date, supplier, bill_no, currency, exchange_rate, freight, other_charges] }
+          - { block: lines, columns: [product, batch_no, units, bonus_units, cost_price, discount_percent, trade_price] }
+          - { block: totals }
+          - { block: code, of: purchase_no, format: qr }
+    ui:
+      icon: truck-loading
+      color: indigo
+      label: purchase_no
+      amount_in_words: net_total_base
+      list: [purchase_no, purchase_date, supplier, bill_no, currency, net_total, net_total_base, item_count, status]
+      search: [purchase_no, bill_no, note, supplier]
+      sort: purchase_date
+      filters:
+        - { field: supplier,       type: select }
+        - { field: status,        type: select }
+        - { field: currency,      type: select }
+        - { field: purchase_date, type: date_range }
+        - { field: due_date,      type: date_range }
+        - { field: net_total_base,type: range }
+        - { field: bill_no,       type: contains }
+
+  purchase_lines:
+    company_scoped: true
+    rate_from: purchase.exchange_rate
+    columns:
+      batch_no:         { type: string, required: true }
+      expiry_date:      { type: date, required: true }
+      cartons:          { type: int, default: 0, packs_to: units, factor: product.units_per_carton, loose: loose_units }
+      loose_units:      { type: int, default: 0 }
+      units:            { type: int, default: 0 }
+      bonus_units:      { type: int, default: 0, min: 0 }
+      cost_price:       { type: decimal, required: true, min: 0, converts_to: cost_price_base }
+      cost_price_base:  { type: decimal, default: 0 }
+      discount_percent: { type: decimal, default: 0, min: 0, max: 100 }
+      trade_price:      { type: decimal, default: 0, min: 0 }
+    relations:
+      purchase: { type: belongs_to, table: purchases }
+      product:  { type: belongs_to, table: products }
+    computed:
+      line_total:      { expr: "units * cost_price * (1 - discount_percent / 100.0)", type: decimal }
+      line_total_base: { expr: "units * cost_price_base * (1 - discount_percent / 100.0)", type: decimal }
+      received_units:  { expr: "units + bonus_units", type: int }
+      # Every figure here is in the DOCUMENT's currency, like the grid
+      # above it, except the two that say _base. Before this the discount
+      # and the bonus were in AFN while the line total beside them was in
+      # dollars, and the totals panel added them up in one column with
+      # nothing saying so - invisible at rate 1, wrong on every import.
+      discount_amount:      { expr: "units * cost_price * discount_percent / 100.0", type: decimal }
+      discount_amount_base: { expr: "units * cost_price_base * discount_percent / 100.0", type: decimal }
+      bonus_value:          { expr: "bonus_units * cost_price", type: decimal }
+      bonus_value_base:     { expr: "bonus_units * cost_price_base", type: decimal }
+      net_unit_cost_base:   { expr: "(units + bonus_units) > 0 ? round(units * cost_price_base * (1 - discount_percent / 100.0) / (units + bonus_units), 4) : 0", type: decimal }
+    actions:
+      on_create:
+        - do: insert
+          table: batches
+          as: batch
+          set:
+            product_id:  "new.product_id"
+            batch_no:    "new.batch_no"
+            expiry_date: "new.expiry_date"
+            quantity:    "new.units + new.bonus_units"
+            cost_price:  "new.cost_price_base"
+            received_on: "purchase.purchase_date"
+            note:        "concat('From ', purchase.purchase_no)"
+        - do: insert
+          table: stock_ledger
+          set:
+            product_id: "new.product_id"
+            batch_id:   "batch.id"
+            entry_date: "purchase.purchase_date"
+            doc_type:   "'purchase'"
+            doc_no:     "purchase.purchase_no"
+            memo:       "concat('Batch ', new.batch_no)"
+            in_qty:     "new.units + new.bonus_units"
+            out_qty:    "0"
+            rate:       "new.cost_price_base"
+        - do: update
+          table: products
+          where: "id == new.product_id"
+          set:
+            cost_price:  "new.cost_price_base > 0 ? new.cost_price_base : cost_price"
+            trade_price: "new.trade_price > 0 ? new.trade_price : trade_price"
+      on_update:
+        - do: update
+          table: batches
+          where: "product_id == old.product_id && batch_no == old.batch_no"
+          set:
+            quantity: "quantity - old.units - old.bonus_units"
+        - do: update
+          table: batches
+          where: "product_id == new.product_id && batch_no == new.batch_no"
+          set:
+            quantity: "quantity + new.units + new.bonus_units"
+      on_delete:
+        - do: update
+          table: batches
+          where: "product_id == old.product_id && batch_no == old.batch_no"
+          set:
+            quantity: "quantity - old.units - old.bonus_units"
+        - do: insert
+          table: stock_ledger
+          set:
+            product_id: "old.product_id"
+            entry_date: "today()"
+            doc_type:   "'adjustment'"
+            doc_no:     "old.batch_no"
+            memo:       "'Purchase line removed'"
+            in_qty:     "0"
+            out_qty:    "old.units + old.bonus_units"
+            rate:       "old.cost_price_base"
+    ui:
+      icon: list-details
+      color: indigo
+      label: batch_no
+      list: [purchase, product, batch_no, expiry_date, cartons, loose_units, units, bonus_units, cost_price, discount_percent, line_total, line_total_base]
+      search: [batch_no, product, purchase]
+      sort: id
+      filters:
+        - { field: purchase,    type: select }
+        - { field: product,     type: select }
+        - { field: batch_no,    type: contains }
+        - { field: expiry_date, type: date_range }
+        - { field: units,       type: range }
+
+  purchase_returns:
+    company_scoped: true
+    page: document
+    soft_delete: true
+    columns:
+      return_no:      { type: sequence, format: "PRN-{YYYY}-{####}", reset: yearly }
+      return_date:    { type: date, required: true }
+      currency:       { type: currency, required: true }
+      exchange_rate:  { type: decimal, default: 1, min: 0 }
+      reason:         { type: enum, values: [expiry, damage, wrong_supply, short_supply, quality, other], default: other, required: true }
+      status:         { type: enum, values: [draft, posted, cancelled], default: draft, required: true }
+      posted_total:   { type: decimal, default: 0 }
+      note:           { type: text }
+    relations:
+      supplier: { type: belongs_to, table: suppliers }
+      purchase_return_lines: { type: has_many, table: purchase_return_lines, foreign_key: purchase_return_id }
+    computed:
+      net_total:      { expr: "coalesce(sum(purchase_return_lines.line_total), 0)", type: decimal }
+      net_total_base: { expr: "coalesce(sum(purchase_return_lines.line_total), 0) * exchange_rate", type: decimal }
+      item_count:     { expr: "count(purchase_return_lines)", type: int }
+      total_units:    { expr: "coalesce(sum(purchase_return_lines.units), 0)", type: decimal }
+    document:
+      lines: purchase_return_lines
+      header: [supplier, return_date, currency, exchange_rate, reason, note]
+      totals: [net_total, net_total_base, item_count, total_units]
+      line_fields: [product, units, cost_price, line_reason]
+      line_total: line_total
+      # Goods going back to the supplier come off our own lots, so this
+      # is an allocation and not a choice - but NOT skip_expired: an
+      # expired lot is the most likely thing a wholesaler is returning.
+      allocate:
+        from: batch
+        quantity: units
+        available: quantity
+        order: expiry_date
+        scope: product
+        carry: { cost_price: cost_price }
+    workflow:
+      field: status
+      transitions:
+        - { from: draft,  to: posted, label: "Post to accounts", icon: check, color: green,
+            guard: "net_total_base > 0", error: "A return with no value cannot be posted" }
+        - { from: draft,  to: cancelled, label: "Cancel", icon: circle-x, color: red, confirm: true }
+        - { from: posted, to: cancelled, label: "Cancel and reverse", icon: receipt-refund, color: red,
+            confirm: true, roles: [admin, manager] }
+    actions:
+      on_update:
+        - when: "new.status == 'posted' && old.status != 'posted'"
+          do: update
+          table: purchase_returns
+          where: "id == new.id"
+          set:
+            posted_total: "new.net_total_base"
+        - when: "new.status == 'posted' && old.status != 'posted'"
+          do: insert
+          table: supplier_ledger
+          set:
+            supplier_id: "new.supplier_id"
+            entry_date: "new.return_date"
+            doc_type:   "'purchase_return'"
+            doc_no:     "new.return_no"
+            memo:       "concat('Purchase return ', new.return_no)"
+            debit:      "new.net_total_base"
+            credit:     "0"
+        - when: "new.status == 'posted' && old.status != 'posted'"
+          do: post
+          memo: "concat('Purchase return ', new.return_no, ' - ', supplier.name)"
+          lines:
+            - { account: "2000", debit:  "new.net_total_base" }
+            - { account: "1300", credit: "new.net_total_base" }
+        - when: "new.status == 'cancelled' && old.status == 'posted'"
+          do: post
+          memo: "concat('Reversal of purchase return ', new.return_no)"
+          lines:
+            - { account: "1300", debit:  "old.posted_total" }
+            - { account: "2000", credit: "old.posted_total" }
+    print:
+      debit_note:
+        title: "Debit Note - Purchase Return"
+        blocks:
+          - { block: letterhead }
+          - { block: meta, fields: [return_no, return_date, supplier, reason, currency, exchange_rate] }
+          - { block: lines, columns: [product, batch, units, cost_price], numbered: true }
+          - { block: totals, fields: [net_total, net_total_base, total_units] }
+          - { block: amount_in_words, of: net_total_base }
+          - { block: notes, field: note }
+          - { block: signatures, names: [Prepared by, Approved by, Received by] }
+    ui:
+      icon: receipt-refund
+      color: orange
+      label: return_no
+      amount_in_words: net_total_base
+      list: [return_no, return_date, supplier, reason, currency, net_total, net_total_base, item_count, status]
+      search: [return_no, note, supplier]
+      sort: return_date
+      filters:
+        - { field: supplier,      type: select }
+        - { field: status,       type: select }
+        - { field: reason,       type: select }
+        - { field: currency,     type: select }
+        - { field: return_date,  type: date_range }
+        - { field: net_total_base, type: range }
+
+  purchase_return_lines:
+    company_scoped: true
+    rate_from: purchase_return.exchange_rate
+    columns:
+      units:           { type: int, required: true, min: 1 }
+      cost_price:      { type: decimal, required: true, min: 0, converts_to: cost_price_base }
+      cost_price_base: { type: decimal, default: 0 }
+      line_reason:     { type: string }
+    relations:
+      purchase_return: { type: belongs_to, table: purchase_returns }
+      product:         { type: belongs_to, table: products }
+      batch:           { type: belongs_to, table: batches }
+    computed:
+      line_total:      { expr: "units * cost_price", type: decimal }
+      line_total_base: { expr: "units * cost_price_base", type: decimal }
+    actions:
+      on_create:
+        - guard: "new.units <= batch.quantity"
+          error: "The batch does not hold that many units"
+        - do: update
+          table: batches
+          where: "id == new.batch_id"
+          set:
+            quantity: "quantity - new.units"
+        - do: insert
+          table: stock_ledger
+          set:
+            product_id: "new.product_id"
+            batch_id:   "new.batch_id"
+            entry_date: "purchase_return.return_date"
+            doc_type:   "'purchase_return'"
+            doc_no:     "purchase_return.return_no"
+            memo:       "new.line_reason"
+            in_qty:     "0"
+            out_qty:    "new.units"
+            rate:       "new.cost_price_base"
+      on_update:
+        - do: update
+          table: batches
+          where: "id == old.batch_id"
+          set:
+            quantity: "quantity + old.units"
+        - do: update
+          table: batches
+          where: "id == new.batch_id"
+          set:
+            quantity: "quantity - new.units"
+      on_delete:
+        - do: update
+          table: batches
+          where: "id == old.batch_id"
+          set:
+            quantity: "quantity + old.units"
+        - do: insert
+          table: stock_ledger
+          set:
+            product_id: "old.product_id"
+            batch_id:   "old.batch_id"
+            entry_date: "today()"
+            doc_type:   "'adjustment'"
+            doc_no:     "'PRN line removed'"
+            memo:       "'Purchase return line removed'"
+            in_qty:     "old.units"
+            out_qty:    "0"
+            rate:       "old.cost_price_base"
+    ui:
+      icon: list-details
+      color: orange
+      label: id
+      list: [purchase_return, product, batch, units, cost_price, line_total, line_total_base, line_reason]
+      search: [product, batch, line_reason]
+      sort: id
+      filters:
+        - { field: purchase_return, type: select }
+        - { field: product,         type: select }
+        - { field: batch,           type: select }
+
+  # A payment run. The same shape as a receipt run and for the same
+  # reason: the office settles six manufacturers out of one cash box on
+  # one afternoon, and six vouchers is six times the typing and six
+  # numbers to reconcile against one bank withdrawal.
+  supplier_vouchers:
+    company_scoped: true
+    page: document
+    soft_delete: true
+    duplicate: true
+    columns:
+      voucher_no:    { type: sequence, format: "CV-{YYYY}-{#####}", reset: yearly }
+      entry_date:    { type: date, required: true }
+      direction:     { type: enum, values: [payment, refund_received], default: payment, required: true }
+      currency:      { type: currency, required: true }
+      exchange_rate: { type: decimal, default: 1, min: 0 }
+      ref_no:        { type: string }
+      description:   { type: string }
+      note:          { type: text }
+    relations:
+      supplier_voucher_lines: { type: has_many, table: supplier_voucher_lines, foreign_key: supplier_voucher_id }
+    computed:
+      total_amount: { expr: "coalesce(sum(supplier_voucher_lines.amount), 0)", type: decimal }
+      total_base:   { expr: "coalesce(sum(supplier_voucher_lines.amount_base), 0)", type: decimal }
+      line_count:   { expr: "count(supplier_voucher_lines)", type: int }
+    document:
+      lines: supplier_voucher_lines
+      header: [entry_date, direction, currency, exchange_rate, ref_no, description, note]
+      totals: [total_amount, total_base, line_count]
+      line_fields: [supplier, cash_account, payment_mode, amount, cheque_no, cheque_date, description]
+      line_total: line_amount
+    print:
+      voucher:
+        title: "Supplier Payment Voucher"
+        blocks:
+          - { block: letterhead }
+          - { block: meta, fields: [voucher_no, entry_date, direction, currency, exchange_rate, ref_no] }
+          - { block: lines, columns: [supplier, cash_account, payment_mode, amount, cheque_no], numbered: true }
+          - { block: totals, fields: [total_amount, total_base] }
+          - { block: amount_in_words, of: total_base }
+          - { block: notes, field: note }
+          - { block: signatures, names: [Paid by, Checked by, Approved by] }
+    ui:
+      icon: cash-banknote
+      color: indigo
+      label: voucher_no
+      amount_in_words: total_base
+      list: [voucher_no, entry_date, direction, currency, line_count, total_amount, total_base, ref_no]
+      search: [voucher_no, ref_no, description]
+      sort: entry_date
+      filters:
+        - { field: direction,  type: select }
+        - { field: currency,   type: select }
+        - { field: entry_date, type: date_range }
+        - { field: total_base, type: range }
+
+  supplier_voucher_lines:
+    company_scoped: true
+    rate_from: supplier_voucher.exchange_rate
+    columns:
+      payment_mode: { type: enum, values: [cash, bank_transfer, hawala, cheque, adjustment], default: cash, required: true }
+      amount:       { type: decimal, required: true, min: 0, converts_to: amount_base }
+      amount_base:  { type: decimal, default: 0 }
+      cheque_no:    { type: string }
+      cheque_date:  { type: date }
+      description:  { type: string }
+    relations:
+      supplier_voucher: { type: belongs_to, table: supplier_vouchers }
+      supplier:         { type: belongs_to, table: suppliers }
+      cash_account:     { type: belongs_to, table: cash_accounts }
+    computed:
+      # What one line is worth, named once. The grid's Amount column,
+      # the voucher's running total and the printed sheet all compile
+      # from this, so they cannot disagree about a line.
+      line_amount: { expr: "amount_base", type: decimal }
+    actions:
+      on_create:
+        - guard: "new.amount > 0"
+          error: "A payment line has to carry an amount."
+        - do: insert
+          table: supplier_ledger
+          set:
+            supplier_id: "new.supplier_id"
+            entry_date:  "supplier_voucher.entry_date"
+            doc_type:    "'payment'"
+            doc_no:      "supplier_voucher.voucher_no"
+            memo:        "concat('Voucher ', supplier_voucher.voucher_no, ' - ', new.payment_mode)"
+            debit:       "supplier_voucher.direction == 'payment' ? new.amount_base : 0"
+            credit:      "supplier_voucher.direction == 'refund_received' ? new.amount_base : 0"
+        - do: insert
+          table: cash_book
+          set:
+            cash_account_id: "new.cash_account_id"
+            entry_date:      "supplier_voucher.entry_date"
+            doc_type:        "'payment'"
+            doc_no:          "supplier_voucher.voucher_no"
+            description:     "concat('Supplier payment - ', supplier.name)"
+            cash_in:         "supplier_voucher.direction == 'refund_received' ? new.amount_base : 0"
+            cash_out:        "supplier_voucher.direction == 'payment' ? new.amount_base : 0"
+        - when: "supplier_voucher.direction == 'payment'"
+          do: post
+          memo: "concat('Payment to ', supplier.name, ' ', supplier_voucher.voucher_no)"
+          lines:
+            - { account: "2000",                      debit:  "new.amount_base" }
+            - { account: "cash_account.account_code", credit: "new.amount_base" }
+        - when: "supplier_voucher.direction == 'refund_received'"
+          do: post
+          memo: "concat('Refund from ', supplier.name, ' ', supplier_voucher.voucher_no)"
+          lines:
+            - { account: "cash_account.account_code", debit:  "new.amount_base" }
+            - { account: "2000",                      credit: "new.amount_base" }
+      on_delete:
+        - do: insert
+          table: supplier_ledger
+          set:
+            supplier_id: "old.supplier_id"
+            entry_date:  "today()"
+            doc_type:    "'adjustment'"
+            doc_no:      "'CV line removed'"
+            memo:        "'Payment line removed'"
+            debit:       "supplier_voucher.direction == 'refund_received' ? old.amount_base : 0"
+            credit:      "supplier_voucher.direction == 'payment' ? old.amount_base : 0"
+        - do: insert
+          table: cash_book
+          set:
+            cash_account_id: "old.cash_account_id"
+            entry_date:      "today()"
+            doc_type:        "'adjustment'"
+            doc_no:          "'CV line removed'"
+            description:     "'Payment line removed'"
+            cash_in:         "supplier_voucher.direction == 'payment' ? old.amount_base : 0"
+            cash_out:        "supplier_voucher.direction == 'refund_received' ? old.amount_base : 0"
+        - when: "supplier_voucher.direction == 'payment'"
+          do: post
+          memo: "concat('Reversal of payment line ', supplier_voucher.voucher_no)"
+          lines:
+            - { account: "cash_account.account_code", debit:  "old.amount_base" }
+            - { account: "2000",                      credit: "old.amount_base" }
+        - when: "supplier_voucher.direction == 'refund_received'"
+          do: post
+          memo: "concat('Reversal of refund line ', supplier_voucher.voucher_no)"
+          lines:
+            - { account: "2000",                      debit:  "old.amount_base" }
+            - { account: "cash_account.account_code", credit: "old.amount_base" }
+    ui:
+      icon: list-details
+      color: indigo
+      label: id
+      list: [supplier_voucher, supplier, cash_account, payment_mode, amount, amount_base, cheque_no]
+      search: [cheque_no, description, supplier]
+      sort: id
+      filters:
+        - { field: supplier_voucher, type: select }
+        - { field: supplier,         type: select }
+        - { field: cash_account,     type: select }
+        - { field: payment_mode,     type: select }
+        - { field: amount_base,      type: range }
+
+  # The booking. A booker walks the bazaar and writes down what each
+  # shop wants; the office picks the stock, chooses the lots and turns
+  # the sheet into an invoice.
+  #
+  # Without it the `bookers` table was a name on an invoice and nothing
+  # else, `sale_invoices.order_no` was a number typed in from paper, and
+  # there was nowhere to see what had been promised and not yet
+  # delivered - which is the question a distributor's morning starts
+  # with.
+  #
+  # An order moves no stock and posts nothing. It is a promise, and a
+  # promise is not a transaction: the goods are still on the shelf and
+  # the customer owes nothing until an invoice exists. That is why it
+  # has no line actions at all, and why converting it goes through the
+  # invoice's own form, its own POST and its own guards rather than
+  # through a second write path.
+  sale_orders:
+    company_scoped: true
+    page: document
+    soft_delete: true
+    duplicate: true
+    columns:
+      order_no:    { type: sequence, format: "SO-{YYYY}-{#####}", reset: yearly }
+      order_date:  { type: date, required: true }
+      required_by: { type: date }
+      status:      { type: enum, values: [draft, confirmed, invoiced, cancelled], default: draft, required: true }
+      note:        { type: text }
+    relations:
+      customer:         { type: belongs_to, table: customers }
+      salesman:         { type: belongs_to, table: salesmen }
+      booker:           { type: belongs_to, table: bookers }
+      sale_order_lines: { type: has_many, table: sale_order_lines, foreign_key: sale_order_id }
+    computed:
+      net_total:   { expr: "coalesce(sum(sale_order_lines.line_total), 0)", type: decimal }
+      item_count:  { expr: "count(sale_order_lines)", type: int }
+      total_units: { expr: "coalesce(sum(sale_order_lines.units), 0)", type: decimal }
+      is_overdue:  { expr: "status != 'invoiced' && status != 'cancelled' && is_past(required_by)", type: boolean }
+    document:
+      lines: sale_order_lines
+      header: [customer, order_date, required_by, salesman, booker, note]
+      totals: [net_total, item_count, total_units]
+      line_fields: [product, units, trade_price, discount_percent, line_note]
+      line_total: line_total
+      scan: { field: product, by: barcode }
+    workflow:
+      field: status
+      transitions:
+        - { from: draft,     to: confirmed, label: "Confirm", icon: check, color: green,
+            guard: "item_count > 0", error: "An order with no lines cannot be confirmed" }
+        - { from: confirmed, to: invoiced,  label: "Mark invoiced", icon: file-invoice, color: blue }
+        - { from: draft,     to: cancelled, label: "Cancel", icon: circle-x, color: red, confirm: true }
+        - { from: confirmed, to: cancelled, label: "Cancel", icon: circle-x, color: red, confirm: true }
+    convert:
+      # Through the invoice's own new-record screen, so what arrives is
+      # an unsaved invoice somebody looks at before committing - with
+      # the lots still to be chosen, which is exactly the work the
+      # office does between a booking and a delivery.
+      - to: sale_invoices
+        label: "Invoice this order"
+        icon: file-invoice
+        fields: { customer: customer, salesman: salesman, booker: booker, sale_order: id }
+        lines:  { product: product, units: units, trade_price: trade_price, discount_percent: discount_percent }
+    print:
+      order:
+        title: "Sale Order"
+        blocks:
+          - { block: letterhead }
+          - { block: meta, fields: [order_no, order_date, required_by, customer, salesman, booker, status] }
+          - { block: lines, columns: [product, units, trade_price, discount_percent], numbered: true }
+          - { block: totals, fields: [net_total, item_count, total_units] }
+          - { block: notes, field: note }
+          - { block: signatures, names: [Booked by, Confirmed by] }
+      picking_list:
+        title: "Picking List"
+        paper: a4
+        blocks:
+          - { block: letterhead }
+          - { block: meta, fields: [order_no, order_date, customer, required_by] }
+          - { block: lines, columns: [product, units], amount: false, numbered: true }
+          - { block: spacer, size: lg }
+          - { block: signatures, names: [Picked by, Checked by] }
+    ui:
+      icon: clipboard-list
+      color: cyan
+      label: order_no
+      list: [order_no, order_date, required_by, customer, salesman, booker, status, item_count, total_units, net_total, is_overdue]
+      search: [order_no, customer, note]
+      sort: order_date
+      filters:
+        - { field: customer,    type: select }
+        - { field: salesman,    type: select }
+        - { field: booker,      type: select }
+        - { field: status,      type: multiselect }
+        - { field: order_date,  type: date_range }
+        - { field: required_by, type: date_range }
+        - { field: is_overdue,  type: boolean }
+
+  sale_order_lines:
+    company_scoped: true
+    columns:
+      units:            { type: int, required: true, min: 1 }
+      trade_price:      { type: decimal, required: true, min: 0 }
+      discount_percent: { type: decimal, default: 0, min: 0, max: 100 }
+      line_note:        { type: string }
+    relations:
+      sale_order: { type: belongs_to, table: sale_orders }
+      product:    { type: belongs_to, table: products }
+    computed:
+      discount_amount: { expr: "round(units * trade_price * discount_percent / 100.0, 2)", type: decimal }
+      line_total:      { expr: "round(units * trade_price * (1 - discount_percent / 100.0), 2)", type: decimal }
+    ui:
+      icon: list-details
+      color: cyan
+      label: id
+      list: [sale_order, product, units, trade_price, discount_percent, discount_amount, line_total]
+      search: [product, line_note]
+      sort: id
+      filters:
+        - { field: sale_order, type: select }
+        - { field: product,    type: select }
+        - { field: units,      type: range }
+
+  sale_invoices:
+    company_scoped: true
+    page: document
+    soft_delete: true
+    duplicate: true
+    columns:
+      invoice_no:       { type: sequence, format: "SI-{YYYY}-{#####}", reset: yearly }
+      invoice_date:     { type: date, required: true }
+      due_date:         { type: date }
+      payment_type:     { type: enum, values: [credit, cash], default: credit, required: true }
+      currency:         { type: currency, required: true }
+      exchange_rate:    { type: decimal, default: 1, min: 0 }
+      special_discount: { type: decimal, default: 0, min: 0 }
+      delivery_charges: { type: decimal, default: 0, min: 0 }
+      order_no:         { type: string }
+      status:           { type: enum, values: [draft, posted, delivered, cancelled], default: draft, required: true }
+      posted_total:     { type: decimal, default: 0 }
+      note:             { type: text }
+    relations:
+      customer:           { type: belongs_to, table: customers }
+      salesman:           { type: belongs_to, table: salesmen }
+      booker:             { type: belongs_to, table: bookers }
+      # The booking this invoice came from. A document that does not
+      # name the document it came from is a copy; one that does is a
+      # conversion, and "what did we promise and not yet deliver" has an
+      # answer.
+      sale_order:         { type: belongs_to, table: sale_orders, on_delete: set_null }
+      sale_invoice_lines: { type: has_many, table: sale_invoice_lines, foreign_key: sale_invoice_id }
+    computed:
+      gross_total:    { expr: "coalesce(sum(sale_invoice_lines.line_total), 0)", type: decimal }
+      net_total:      { expr: "coalesce(sum(sale_invoice_lines.line_total), 0) - special_discount + delivery_charges", type: decimal }
+      net_total_base: { expr: "(coalesce(sum(sale_invoice_lines.line_total), 0) - special_discount + delivery_charges) * exchange_rate", type: decimal }
+      item_count:     { expr: "count(sale_invoice_lines)", type: int }
+      total_units:    { expr: "coalesce(sum(sale_invoice_lines.units), 0)", type: decimal }
+      total_bonus:    { expr: "coalesce(sum(sale_invoice_lines.bonus_units), 0)", type: decimal }
+      discount_value:      { expr: "coalesce(sum(sale_invoice_lines.discount_amount), 0)", type: decimal }
+      discount_value_base: { expr: "coalesce(sum(sale_invoice_lines.discount_amount_base), 0)", type: decimal }
+      bonus_value:         { expr: "coalesce(sum(sale_invoice_lines.bonus_value), 0)", type: decimal }
+      bonus_value_base:    { expr: "coalesce(sum(sale_invoice_lines.bonus_value_base), 0)", type: decimal }
+      total_cost:     { expr: "coalesce(sum(sale_invoice_lines.line_cost), 0)", type: decimal }
+      gross_profit:   { expr: "coalesce(sum(sale_invoice_lines.line_profit), 0)", type: decimal }
+    document:
+      lines: sale_invoice_lines
+      header: [customer, invoice_date, due_date, salesman, booker, sale_order, payment_type, order_no, currency, exchange_rate, special_discount, delivery_charges, note]
+      # Thirteen header fields is four rows of chrome above the first
+      # line. These three are what somebody selling actually chooses;
+      # the rest fold away the moment the invoice has a line on it.
+      header_summary: [customer, invoice_date, salesman]
+      totals: [gross_total, net_total, net_total_base, discount_value, bonus_value, item_count, total_units, total_bonus, gross_profit]
+      line_fields: [product, units, bonus_units, trade_price, discount_percent]
+      line_total: line_total
+      scan: { field: product, by: barcode }
+      # Nobody selling picks a lot. The batch cell is gone from the grid
+      # and the server fills it in, first-expiry-first-out, inside the
+      # same transaction as the write - so 500 units out of lots of 300
+      # and 200 becomes two lines instead of a refusal, and the lot the
+      # operator is offered is the lot that is actually on the shelf at
+      # the moment they press save.
+      #
+      # The free units come out of the same lot they are issued from,
+      # which is what the line's own guard checks next; and the cost is
+      # taken off the lot rather than typed, so the profit on the
+      # invoice is the profit on the goods.
+      allocate:
+        from: batch
+        quantity: units
+        also: bonus_units
+        available: quantity
+        order: expiry_date
+        scope: product
+        skip_expired: true
+        carry: { cost_price: cost_price }
+    workflow:
+      field: status
+      transitions:
+        - { from: draft,   to: posted, label: "Post to accounts", icon: check, color: green,
+            guard: "net_total_base > 0", error: "An invoice with no value cannot be posted" }
+        - { from: posted,  to: delivered, label: "Mark delivered", icon: truck-delivery, color: blue }
+        - { from: draft,   to: cancelled, label: "Cancel", icon: circle-x, color: red, confirm: true }
+        - { from: posted,  to: cancelled, label: "Cancel and reverse", icon: receipt-refund, color: red,
+            confirm: true, roles: [admin, manager] }
+        - { from: delivered, to: cancelled, label: "Cancel and reverse", icon: receipt-refund, color: red,
+            confirm: true, roles: [admin, manager] }
+    convert:
+      - to: sale_returns
+        label: "Raise a sale return"
+        icon: receipt-refund
+        fields: { customer: customer, sale_invoice: id, currency: currency, exchange_rate: exchange_rate }
+        lines:  { product: product, batch: batch, units: units, trade_price: trade_price }
+    actions:
+      on_update:
+        - when: "new.status == 'posted' && old.status != 'posted'"
+          do: update
+          table: sale_invoices
+          where: "id == new.id"
+          set:
+            posted_total: "new.net_total_base"
+        - when: "new.status == 'posted' && old.status != 'posted'"
+          do: insert
+          table: customer_ledger
+          set:
+            customer_id: "new.customer_id"
+            entry_date:  "new.invoice_date"
+            doc_type:    "'sale_invoice'"
+            doc_no:      "new.invoice_no"
+            memo:        "concat('Sale invoice ', new.invoice_no)"
+            debit:       "new.net_total_base"
+            credit:      "0"
+        - when: "new.status == 'posted' && old.status != 'posted'"
+          do: post
+          memo: "concat('Sale invoice ', new.invoice_no, ' - ', customer.name)"
+          lines:
+            - { account: "1200", debit:  "new.net_total_base" }
+            - { account: "4000", credit: "new.net_total_base" }
+            - { account: "5000", debit:  "new.total_cost" }
+            - { account: "1300", credit: "new.total_cost" }
+        - when: "new.status == 'cancelled' && old.status != 'cancelled' && old.status != 'draft'"
+          do: insert
+          table: customer_ledger
+          set:
+            customer_id: "new.customer_id"
+            entry_date:  "today()"
+            doc_type:    "'adjustment'"
+            doc_no:      "new.invoice_no"
+            memo:        "concat('Cancelled invoice ', new.invoice_no)"
+            debit:       "0"
+            credit:      "old.posted_total"
+        - when: "new.status == 'cancelled' && old.status != 'cancelled' && old.status != 'draft'"
+          do: post
+          memo: "concat('Reversal of sale invoice ', new.invoice_no)"
+          lines:
+            - { account: "4000", debit:  "old.posted_total" }
+            - { account: "1200", credit: "old.posted_total" }
+        - when: "new.status == 'posted' && old.status != 'posted' && customer.credit_limit > 0 && new.net_total_base > customer.credit_limit"
+          do: notify
+          to: { role: manager }
+          level: warning
+          title: "concat('Credit limit passed: ', customer.name)"
+          body:  "concat('Invoice ', new.invoice_no, ' for ', new.net_total_base, ' AFN takes this account past its limit.')"
+          link: customers
+          link_id: "new.customer_id"
+    print:
+      invoice:
+        title: "Sale Invoice"
+        blocks:
+          - { block: letterhead }
+          - { block: meta, fields: [invoice_no, invoice_date, due_date, customer, salesman, booker, payment_type, currency, exchange_rate] }
+          - { block: lines, columns: [product, batch, units, bonus_units, trade_price, discount_percent], numbered: true }
+          - { block: totals, fields: [gross_total, special_discount, delivery_charges, net_total, net_total_base] }
+          - { block: amount_in_words, of: net_total_base }
+          - { block: terms, setting: invoice_terms }
+          - { block: code, of: invoice_no, format: qr }
+          - { block: signatures, names: [Prepared by, Checked by, Received by] }
+      delivery_note:
+        title: "Delivery Note"
+        paper: a5
+        copies: [Driver Copy, Customer Copy]
+        blocks:
+          - { block: letterhead }
+          - { block: meta, fields: [invoice_no, invoice_date, customer, salesman, order_no] }
+          - { block: lines, columns: [product, batch, units, bonus_units], amount: false, numbered: true }
+          - { block: notes, field: note }
+          - { block: spacer, size: lg }
+          - { block: signatures, names: [Driver, Received by] }
+      gate_pass:
+        title: "Gate Pass"
+        paper: thermal_80
+        blocks:
+          - { block: letterhead }
+          - { block: meta, fields: [invoice_no, invoice_date, customer] }
+          - { block: lines, columns: [product, units], amount: false }
+          - { block: code, of: invoice_no, format: qr }
+    ui:
+      icon: file-invoice
+      color: blue
+      label: invoice_no
+      amount_in_words: net_total_base
+      list: [invoice_no, invoice_date, customer, salesman, booker, payment_type, currency, net_total, net_total_base, gross_profit, status]
+      search: [invoice_no, order_no, note, customer, salesman, booker]
+      sort: invoice_date
+      filters:
+        - { field: customer,     type: select }
+        - { field: salesman,     type: select }
+        - { field: booker,       type: select }
+        - { field: status,       type: select }
+        - { field: payment_type, type: select }
+        - { field: currency,     type: select }
+        - { field: invoice_date, type: date_range }
+        - { field: due_date,     type: date_range }
+        - { field: net_total_base, type: range }
+
+  sale_invoice_lines:
+    company_scoped: true
+    rate_from: sale_invoice.exchange_rate
+    columns:
+      units:            { type: int, required: true, min: 1 }
+      bonus_units:      { type: int, default: 0, min: 0 }
+      trade_price:      { type: decimal, required: true, min: 0, converts_to: trade_price_base }
+      trade_price_base: { type: decimal, default: 0 }
+      discount_percent: { type: decimal, default: 0, min: 0, max: 100 }
+      cost_price:       { type: decimal, default: 0, min: 0 }
+    relations:
+      sale_invoice: { type: belongs_to, table: sale_invoices }
+      product:      { type: belongs_to, table: products }
+      batch:        { type: belongs_to, table: batches }
+    computed:
+      line_total:      { expr: "units * trade_price * (1 - discount_percent / 100.0)", type: decimal }
+      line_total_base: { expr: "units * trade_price_base * (1 - discount_percent / 100.0)", type: decimal }
+      issued_units:    { expr: "units + bonus_units", type: int }
+      # Document currency, like the grid. The _base twins are what the
+      # ledger and the profit figures read.
+      discount_amount:      { expr: "units * trade_price * discount_percent / 100.0", type: decimal }
+      discount_amount_base: { expr: "units * trade_price_base * discount_percent / 100.0", type: decimal }
+      bonus_value:          { expr: "bonus_units * trade_price", type: decimal }
+      bonus_value_base:     { expr: "bonus_units * trade_price_base", type: decimal }
+      line_cost:       { expr: "(units + bonus_units) * cost_price", type: decimal }
+      line_profit:     { expr: "units * trade_price_base * (1 - discount_percent / 100.0) - (units + bonus_units) * cost_price", type: decimal }
+      net_unit_price_base: { expr: "(units + bonus_units) > 0 ? round(units * trade_price_base * (1 - discount_percent / 100.0) / (units + bonus_units), 4) : 0", type: decimal }
+    actions:
+      on_create:
+        - guard: "new.units + new.bonus_units <= batch.quantity"
+          error: "That batch does not hold enough units"
+        - guard: "!is_past(batch.expiry_date)"
+          error: "That batch has expired and cannot be sold"
+        - do: update
+          table: batches
+          where: "id == new.batch_id"
+          set:
+            quantity: "quantity - new.units - new.bonus_units"
+        - do: insert
+          table: stock_ledger
+          set:
+            product_id: "new.product_id"
+            batch_id:   "new.batch_id"
+            entry_date: "sale_invoice.invoice_date"
+            doc_type:   "'sale'"
+            doc_no:     "sale_invoice.invoice_no"
+            memo:       "'Sale'"
+            in_qty:     "0"
+            out_qty:    "new.units + new.bonus_units"
+            rate:       "new.trade_price_base"
+      on_update:
+        - do: update
+          table: batches
+          where: "id == old.batch_id"
+          set:
+            quantity: "quantity + old.units + old.bonus_units"
+        - do: update
+          table: batches
+          where: "id == new.batch_id"
+          set:
+            quantity: "quantity - new.units - new.bonus_units"
+      on_delete:
+        - do: update
+          table: batches
+          where: "id == old.batch_id"
+          set:
+            quantity: "quantity + old.units + old.bonus_units"
+        - do: insert
+          table: stock_ledger
+          set:
+            product_id: "old.product_id"
+            batch_id:   "old.batch_id"
+            entry_date: "today()"
+            doc_type:   "'adjustment'"
+            doc_no:     "'SI line removed'"
+            memo:       "'Sale invoice line removed'"
+            in_qty:     "old.units + old.bonus_units"
+            out_qty:    "0"
+            rate:       "old.trade_price_base"
+    ui:
+      icon: list-details
+      color: cyan
+      label: id
+      list: [sale_invoice, product, batch, units, bonus_units, trade_price, discount_percent, line_total, line_total_base, line_profit]
+      search: [product, batch, sale_invoice]
+      sort: id
+      filters:
+        - { field: sale_invoice, type: select }
+        - { field: product,      type: select }
+        - { field: batch,        type: select }
+        - { field: units,        type: range }
+        - { field: discount_percent, type: range }
+
+  sale_returns:
+    company_scoped: true
+    page: document
+    soft_delete: true
+    columns:
+      return_no:     { type: sequence, format: "SRN-{YYYY}-{####}", reset: yearly }
+      return_date:   { type: date, required: true }
+      currency:      { type: currency, required: true }
+      exchange_rate: { type: decimal, default: 1, min: 0 }
+      reason:        { type: enum, values: [expiry, damage, wrong_supply, over_supply, quality, customer_request, other], default: other, required: true }
+      status:        { type: enum, values: [draft, posted, cancelled], default: draft, required: true }
+      posted_total:  { type: decimal, default: 0 }
+      note:          { type: text }
+    relations:
+      customer:          { type: belongs_to, table: customers }
+      sale_invoice:      { type: belongs_to, table: sale_invoices, on_delete: set_null }
+      salesman:          { type: belongs_to, table: salesmen }
+      sale_return_lines: { type: has_many, table: sale_return_lines, foreign_key: sale_return_id }
+    computed:
+      net_total:      { expr: "coalesce(sum(sale_return_lines.line_total), 0)", type: decimal }
+      net_total_base: { expr: "coalesce(sum(sale_return_lines.line_total), 0) * exchange_rate", type: decimal }
+      item_count:     { expr: "count(sale_return_lines)", type: int }
+      total_units:    { expr: "coalesce(sum(sale_return_lines.units), 0)", type: decimal }
+      total_cost:     { expr: "coalesce(sum(sale_return_lines.line_cost), 0)", type: decimal }
+    document:
+      lines: sale_return_lines
+      header: [customer, sale_invoice, return_date, salesman, currency, exchange_rate, reason, note]
+      totals: [net_total, net_total_base, item_count, total_units]
+      line_fields: [product, batch, units, trade_price, line_reason]
+      line_total: line_total
+      line_default:
+        batch: { rule: first_expiring, by: expiry_date, scope: product }
+    workflow:
+      field: status
+      transitions:
+        - { from: draft,  to: posted, label: "Post to accounts", icon: check, color: green,
+            guard: "net_total_base > 0", error: "A return with no value cannot be posted" }
+        - { from: draft,  to: cancelled, label: "Cancel", icon: circle-x, color: red, confirm: true }
+        - { from: posted, to: cancelled, label: "Cancel and reverse", icon: receipt-refund, color: red,
+            confirm: true, roles: [admin, manager] }
+    actions:
+      on_update:
+        - when: "new.status == 'posted' && old.status != 'posted'"
+          do: update
+          table: sale_returns
+          where: "id == new.id"
+          set:
+            posted_total: "new.net_total_base"
+        - when: "new.status == 'posted' && old.status != 'posted'"
+          do: insert
+          table: customer_ledger
+          set:
+            customer_id: "new.customer_id"
+            entry_date:  "new.return_date"
+            doc_type:    "'sale_return'"
+            doc_no:      "new.return_no"
+            memo:        "concat('Sale return ', new.return_no)"
+            debit:       "0"
+            credit:      "new.net_total_base"
+        - when: "new.status == 'posted' && old.status != 'posted'"
+          do: post
+          memo: "concat('Sale return ', new.return_no, ' - ', customer.name)"
+          lines:
+            - { account: "4100", debit:  "new.net_total_base" }
+            - { account: "1200", credit: "new.net_total_base" }
+            - { account: "1300", debit:  "new.total_cost" }
+            - { account: "5000", credit: "new.total_cost" }
+        - when: "new.status == 'cancelled' && old.status == 'posted'"
+          do: insert
+          table: customer_ledger
+          set:
+            customer_id: "new.customer_id"
+            entry_date:  "today()"
+            doc_type:    "'adjustment'"
+            doc_no:      "new.return_no"
+            memo:        "concat('Cancelled sale return ', new.return_no)"
+            debit:       "old.posted_total"
+            credit:      "0"
+        - when: "new.status == 'cancelled' && old.status == 'posted'"
+          do: post
+          memo: "concat('Reversal of sale return ', new.return_no)"
+          lines:
+            - { account: "1200", debit:  "old.posted_total" }
+            - { account: "4100", credit: "old.posted_total" }
+    print:
+      credit_note:
+        title: "Credit Note - Sale Return"
+        blocks:
+          - { block: letterhead }
+          - { block: meta, fields: [return_no, return_date, customer, sale_invoice, salesman, reason, currency, exchange_rate] }
+          - { block: lines, columns: [product, batch, units, trade_price], numbered: true }
+          - { block: totals, fields: [net_total, net_total_base, total_units] }
+          - { block: amount_in_words, of: net_total_base }
+          - { block: notes, field: note }
+          - { block: signatures, names: [Prepared by, Approved by, Customer] }
+    ui:
+      icon: receipt-refund
+      color: pink
+      label: return_no
+      amount_in_words: net_total_base
+      list: [return_no, return_date, customer, sale_invoice, salesman, reason, currency, net_total, net_total_base, status]
+      search: [return_no, note, customer, sale_invoice]
+      sort: return_date
+      filters:
+        - { field: customer,    type: select }
+        - { field: salesman,    type: select }
+        - { field: status,      type: select }
+        - { field: reason,      type: select }
+        - { field: currency,    type: select }
+        - { field: return_date, type: date_range }
+        - { field: net_total_base, type: range }
+
+  sale_return_lines:
+    company_scoped: true
+    rate_from: sale_return.exchange_rate
+    columns:
+      units:            { type: int, required: true, min: 1 }
+      trade_price:      { type: decimal, required: true, min: 0, converts_to: trade_price_base }
+      trade_price_base: { type: decimal, default: 0 }
+      cost_price:       { type: decimal, default: 0, min: 0 }
+      line_reason:      { type: string }
+      restock:          { type: boolean, default: true }
+    relations:
+      sale_return: { type: belongs_to, table: sale_returns }
+      product:     { type: belongs_to, table: products }
+      batch:       { type: belongs_to, table: batches }
+    computed:
+      line_total:      { expr: "units * trade_price", type: decimal }
+      line_total_base: { expr: "units * trade_price_base", type: decimal }
+      line_cost:       { expr: "units * cost_price", type: decimal }
+    actions:
+      on_create:
+        - do: update
+          table: batches
+          where: "id == new.batch_id"
+          set:
+            quantity: "quantity + new.units"
+        - do: insert
+          table: stock_ledger
+          set:
+            product_id: "new.product_id"
+            batch_id:   "new.batch_id"
+            entry_date: "sale_return.return_date"
+            doc_type:   "'sale_return'"
+            doc_no:     "sale_return.return_no"
+            memo:       "new.line_reason"
+            in_qty:     "new.units"
+            out_qty:    "0"
+            rate:       "new.trade_price_base"
+      on_update:
+        - do: update
+          table: batches
+          where: "id == old.batch_id"
+          set:
+            quantity: "quantity - old.units"
+        - do: update
+          table: batches
+          where: "id == new.batch_id"
+          set:
+            quantity: "quantity + new.units"
+      on_delete:
+        - do: update
+          table: batches
+          where: "id == old.batch_id"
+          set:
+            quantity: "quantity - old.units"
+        - do: insert
+          table: stock_ledger
+          set:
+            product_id: "old.product_id"
+            batch_id:   "old.batch_id"
+            entry_date: "today()"
+            doc_type:   "'adjustment'"
+            doc_no:     "'SRN line removed'"
+            memo:       "'Sale return line removed'"
+            in_qty:     "0"
+            out_qty:    "old.units"
+            rate:       "old.trade_price_base"
+    ui:
+      icon: list-details
+      color: pink
+      label: id
+      list: [sale_return, product, batch, units, trade_price, line_total, line_total_base, restock, line_reason]
+      search: [product, batch, line_reason]
+      sort: id
+      filters:
+        - { field: sale_return, type: select }
+        - { field: product,     type: select }
+        - { field: batch,       type: select }
+        - { field: restock,     type: boolean }
+
+  # A receipt run, not a receipt. A collector comes back from the market
+  # with money from nine shops and one cash box to put it in, and until
+  # now that was nine screens. The header is the run - the day, the
+  # collector, the currency it was counted in - and each LINE is one
+  # customer, one amount, one way it arrived.
+  #
+  # The cash account is on the line rather than the header for two
+  # reasons, and the first is the one that matters: half a collection
+  # run comes back as notes and half as cheques, and a voucher that
+  # could only name one box could not describe an ordinary day. The
+  # second is mechanical - a posting rule reads an account one relation
+  # away, so an account on the line resolves and an account on the
+  # header does not.
+  customer_vouchers:
+    company_scoped: true
+    page: document
+    soft_delete: true
+    duplicate: true
+    columns:
+      voucher_no:    { type: sequence, format: "RV-{YYYY}-{#####}", reset: yearly }
+      entry_date:    { type: date, required: true }
+      direction:     { type: enum, values: [receipt, refund_paid], default: receipt, required: true }
+      currency:      { type: currency, required: true }
+      exchange_rate: { type: decimal, default: 1, min: 0 }
+      ref_no:        { type: string }
+      description:   { type: string }
+      note:          { type: text }
+    relations:
+      salesman:               { type: belongs_to, table: salesmen }
+      customer_voucher_lines: { type: has_many, table: customer_voucher_lines, foreign_key: customer_voucher_id }
+    computed:
+      total_amount:   { expr: "coalesce(sum(customer_voucher_lines.amount), 0)", type: decimal }
+      total_base:     { expr: "coalesce(sum(customer_voucher_lines.amount_base), 0)", type: decimal }
+      total_discount: { expr: "coalesce(sum(customer_voucher_lines.discount_allowed), 0)", type: decimal }
+      settled_total:  { expr: "coalesce(sum(customer_voucher_lines.settled_amount), 0)", type: decimal }
+      line_count:     { expr: "count(customer_voucher_lines)", type: int }
+    document:
+      lines: customer_voucher_lines
+      header: [entry_date, direction, salesman, currency, exchange_rate, ref_no, description, note]
+      totals: [total_amount, total_base, total_discount, settled_total, line_count]
+      line_fields: [customer, cash_account, payment_mode, amount, discount_allowed, cheque_no, cheque_date, cheque_status, description]
+      line_total: settled_amount
+    print:
+      voucher:
+        title: "Customer Receipt Voucher"
+        blocks:
+          - { block: letterhead }
+          - { block: meta, fields: [voucher_no, entry_date, direction, salesman, currency, exchange_rate, ref_no] }
+          - { block: lines, columns: [customer, cash_account, payment_mode, amount, discount_allowed, cheque_no], numbered: true }
+          - { block: totals, fields: [total_amount, total_discount, settled_total, total_base] }
+          - { block: amount_in_words, of: total_base }
+          - { block: notes, field: note }
+          - { block: signatures, names: [Received by, Checked by, Approved by] }
+      receipt:
+        title: "Receipt"
+        paper: a5
+        copies: [Customer Copy, Office Copy]
+        blocks:
+          - { block: letterhead }
+          - { block: meta, fields: [voucher_no, entry_date, salesman] }
+          - { block: lines, columns: [customer, payment_mode, amount, cheque_no], numbered: true }
+          - { block: totals, fields: [total_base] }
+          - { block: amount_in_words, of: total_base }
+          - { block: spacer, size: lg }
+          - { block: signatures, names: [Received by, Customer] }
+    ui:
+      icon: cash-register
+      color: green
+      label: voucher_no
+      amount_in_words: total_base
+      list: [voucher_no, entry_date, direction, salesman, currency, line_count, total_amount, total_discount, total_base]
+      search: [voucher_no, ref_no, description]
+      sort: entry_date
+      filters:
+        - { field: salesman,   type: select }
+        - { field: direction,  type: select }
+        - { field: currency,   type: select }
+        - { field: entry_date, type: date_range }
+        - { field: total_base, type: range }
+
+  # One line of a receipt run: one customer, one amount, one tender.
+  #
+  # Every money effect a receipt has lives here rather than on the
+  # header, because all three are per customer: the customer's own
+  # ledger row, the cash book row for the box it went into, and the
+  # journal entry. A header action cannot walk its own lines, so a
+  # posting written up there would have to be one lump with no idea
+  # whose money it was.
+  customer_voucher_lines:
+    company_scoped: true
+    rate_from: customer_voucher.exchange_rate
+    columns:
+      payment_mode:     { type: enum, values: [cash, bank_transfer, hawala, cheque, adjustment], default: cash, required: true }
+      amount:           { type: decimal, required: true, min: 0, converts_to: amount_base }
+      amount_base:      { type: decimal, default: 0 }
+      discount_allowed: { type: decimal, default: 0, min: 0 }
+      cheque_no:        { type: string }
+      cheque_date:      { type: date }
+      # A cheque is money that has not arrived yet, and in this trade
+      # most of it is post-dated. Recording a receipt and never
+      # recording whether the cheque cleared makes the customer's
+      # balance a guess - and a bounced cheque that nobody reversed is
+      # the single most expensive mistake a distributor's books can
+      # carry.
+      cheque_status:    { type: enum, values: [not_applicable, pending, cleared, bounced], default: not_applicable, required: true }
+      description:      { type: string }
+    relations:
+      customer_voucher: { type: belongs_to, table: customer_vouchers }
+      customer:         { type: belongs_to, table: customers }
+      cash_account:     { type: belongs_to, table: cash_accounts }
+    computed:
+      settled_amount: { expr: "amount_base + discount_allowed", type: decimal }
+    actions:
+      on_create:
+        - guard: "new.amount > 0"
+          error: "A receipt line has to carry an amount."
+        - do: insert
+          table: customer_ledger
+          set:
+            customer_id: "new.customer_id"
+            entry_date:  "customer_voucher.entry_date"
+            doc_type:    "'receipt'"
+            doc_no:      "customer_voucher.voucher_no"
+            memo:        "concat('Voucher ', customer_voucher.voucher_no, ' - ', new.payment_mode)"
+            debit:       "customer_voucher.direction == 'refund_paid' ? new.amount_base : 0"
+            credit:      "customer_voucher.direction == 'receipt' ? new.amount_base + new.discount_allowed : 0"
+        - do: insert
+          table: cash_book
+          set:
+            cash_account_id: "new.cash_account_id"
+            entry_date:      "customer_voucher.entry_date"
+            doc_type:        "'receipt'"
+            doc_no:          "customer_voucher.voucher_no"
+            description:     "concat('Customer receipt - ', customer.name)"
+            cash_in:         "customer_voucher.direction == 'receipt' ? new.amount_base : 0"
+            cash_out:        "customer_voucher.direction == 'refund_paid' ? new.amount_base : 0"
+        - when: "customer_voucher.direction == 'receipt'"
+          do: post
+          memo: "concat('Receipt from ', customer.name, ' ', customer_voucher.voucher_no)"
+          lines:
+            - { account: "cash_account.account_code", debit:  "new.amount_base" }
+            - { account: "5300",                      debit:  "new.discount_allowed" }
+            - { account: "1200",                      credit: "new.amount_base + new.discount_allowed" }
+        - when: "customer_voucher.direction == 'refund_paid'"
+          do: post
+          memo: "concat('Refund to ', customer.name, ' ', customer_voucher.voucher_no)"
+          lines:
+            - { account: "1200",                      debit:  "new.amount_base" }
+            - { account: "cash_account.account_code", credit: "new.amount_base" }
+      on_update:
+        # A bounce puts the debt back: the customer owes it again, the
+        # cash never arrived, and the discount that was allowed for
+        # paying is allowed no longer. Written as a reversing entry
+        # rather than by editing the original, for the reason the
+        # journal is append-only - what the books should show is that
+        # the receipt happened and was undone, not that it never was.
+        - when: "new.cheque_status == 'bounced' && old.cheque_status != 'bounced'"
+          do: insert
+          table: customer_ledger
+          set:
+            customer_id: "new.customer_id"
+            entry_date:  "today()"
+            doc_type:    "'adjustment'"
+            doc_no:      "customer_voucher.voucher_no"
+            memo:        "concat('Cheque ', coalesce(new.cheque_no, '-'), ' bounced')"
+            debit:       "new.amount_base + new.discount_allowed"
+            credit:      "0"
+        - when: "new.cheque_status == 'bounced' && old.cheque_status != 'bounced'"
+          do: insert
+          table: cash_book
+          set:
+            cash_account_id: "new.cash_account_id"
+            entry_date:      "today()"
+            doc_type:        "'adjustment'"
+            doc_no:          "customer_voucher.voucher_no"
+            description:     "concat('Cheque bounced - ', customer.name)"
+            cash_in:         "0"
+            cash_out:        "new.amount_base"
+        - when: "new.cheque_status == 'bounced' && old.cheque_status != 'bounced'"
+          do: post
+          memo: "concat('Cheque ', coalesce(new.cheque_no, '-'), ' bounced - ', customer.name)"
+          lines:
+            - { account: "1200",                      debit:  "new.amount_base + new.discount_allowed" }
+            - { account: "cash_account.account_code", credit: "new.amount_base" }
+            - { account: "5300",                      credit: "new.discount_allowed" }
+        - when: "new.cheque_status == 'bounced' && old.cheque_status != 'bounced'"
+          do: notify
+          to: { role: accountant }
+          level: critical
+          title: "concat('Cheque bounced: ', customer.name)"
+          body:  "concat('Cheque ', coalesce(new.cheque_no, '-'), ' for ', new.amount_base, ' AFN has been returned. The balance is back on the account.')"
+          link: customers
+          link_id: "new.customer_id"
+      # Taking a line off a saved voucher is money coming back, so it is
+      # reversed rather than erased - in the customer's ledger, in the
+      # cash book and in the journal. A subsidiary ledger that a removed
+      # line quietly left behind is the drift `invariants:` exists to
+      # catch, and catching it later is worse than not causing it.
+      on_delete:
+        - do: insert
+          table: customer_ledger
+          set:
+            customer_id: "old.customer_id"
+            entry_date:  "today()"
+            doc_type:    "'adjustment'"
+            doc_no:      "'RV line removed'"
+            memo:        "'Receipt line removed'"
+            debit:       "customer_voucher.direction == 'receipt' ? old.amount_base + old.discount_allowed : 0"
+            credit:      "customer_voucher.direction == 'refund_paid' ? old.amount_base : 0"
+        - do: insert
+          table: cash_book
+          set:
+            cash_account_id: "old.cash_account_id"
+            entry_date:      "today()"
+            doc_type:        "'adjustment'"
+            doc_no:          "'RV line removed'"
+            description:     "'Receipt line removed'"
+            cash_in:         "customer_voucher.direction == 'refund_paid' ? old.amount_base : 0"
+            cash_out:        "customer_voucher.direction == 'receipt' ? old.amount_base : 0"
+        - when: "customer_voucher.direction == 'receipt'"
+          do: post
+          memo: "concat('Reversal of receipt line ', customer_voucher.voucher_no)"
+          lines:
+            - { account: "1200",                      debit:  "old.amount_base + old.discount_allowed" }
+            - { account: "cash_account.account_code", credit: "old.amount_base" }
+            - { account: "5300",                      credit: "old.discount_allowed" }
+        - when: "customer_voucher.direction == 'refund_paid'"
+          do: post
+          memo: "concat('Reversal of refund line ', customer_voucher.voucher_no)"
+          lines:
+            - { account: "cash_account.account_code", debit:  "old.amount_base" }
+            - { account: "1200",                      credit: "old.amount_base" }
+    ui:
+      icon: list-details
+      color: green
+      label: id
+      list: [customer_voucher, customer, cash_account, payment_mode, amount, discount_allowed, amount_base, settled_amount, cheque_no, cheque_date, cheque_status]
+      search: [cheque_no, description, customer]
+      sort: id
+      filters:
+        - { field: customer_voucher, type: select }
+        - { field: customer,         type: select }
+        - { field: cash_account,     type: select }
+        - { field: payment_mode,     type: select }
+        - { field: cheque_status,    type: multiselect }
+        - { field: cheque_date,      type: date_range }
+        - { field: amount_base,      type: range }
+
+# ====================================================================
+# TRANSACTION REPORTS
+# ====================================================================
 
 reports:
-  by_service:
-    title: Appointments by service
-    table: appointments
-    group_by: { field: service.name }
+
+  # ---- Purchase side ------------------------------------------------
+  purchase_report:
+    title: Purchase Report
+    icon: truck-loading
+    table: purchases
+    filter: "status == 'posted'"
+    group_by: { field: purchase_date, bucket: month, label: Month }
+    params:
+      - { field: purchase_date, type: date_range }
+      - { field: supplier,      type: select }
+      - { field: status,        type: multiselect }
+      - { field: currency,      type: select }
     metrics:
-      - { label: Appointments, expr: "count()" }
-    chart: { type: bar, x: bucket, y: [Appointments] }
+      - { label: Purchases, expr: "sum(net_total_base)" }
+      - { label: Bills,     expr: "count()" }
+      - { label: Units,     expr: "sum(total_units)" }
+      - { label: Bonus,     expr: "sum(total_bonus)" }
+    chart: { type: bar, x: bucket, y: [Purchases] }
+
+  purchase_by_supplier:
+    title: Purchase by Supplier
+    icon: building-factory-2
+    table: purchases
+    filter: "status == 'posted'"
+    group_by: { field: supplier.name, label: Supplier }
+    params:
+      - { field: purchase_date, type: date_range }
+      - { field: supplier,      type: select }
+      - { field: status,        type: multiselect }
+      - { field: currency,      type: select }
+    metrics:
+      - { label: Purchases, expr: "sum(net_total_base)" }
+      - { label: Bills,     expr: "count()" }
+    sort: Purchases
+    limit: 100
+
+  stock_in_bonus_claim:
+    title: Stock In Bonus Claim Received
+    icon: gift
+    table: purchase_lines
+    group_by: { field: product.supplier.name, label: Supplier }
+    params:
+      - { field: purchase.purchase_date, type: date_range }
+      - { field: purchase.supplier,      type: select }
+      - { field: product,                type: select }
+      - { field: expiry_date,            type: date_range }
+    metrics:
+      - { label: Bonus Units,  expr: "sum(bonus_units)" }
+      - { label: Bonus Value,  expr: "sum(bonus_value)" }
+      - { label: Purchased,    expr: "sum(units)" }
+    sort: Bonus Value
+    limit: 200
+
+  stock_out_report:
+    title: Stock Out Report
+    icon: package
+    table: stock_ledger
+    filter: "out_qty > 0"
+    group_by: { field: product.name, label: Product }
+    params:
+      - { field: entry_date, type: date_range }
+      - { field: product,    type: select }
+      - { field: batch,      type: select }
+      - { field: doc_type,   type: multiselect }
+    metrics:
+      - { label: Units Out,  expr: "sum(out_qty)" }
+      - { label: Out Value,  expr: "sum(out_qty * rate)" }
+      - { label: Movements,  expr: "count()" }
+    sort: Units Out
+    limit: 300
+
+  purchase_return_report:
+    title: Purchase Return Report
+    icon: receipt-refund
+    table: purchase_returns
+    filter: "status == 'posted'"
+    group_by: { field: supplier.name, label: Supplier }
+    params:
+      - { field: return_date, type: date_range }
+      - { field: supplier,    type: select }
+      - { field: reason,      type: select }
+      - { field: status,      type: multiselect }
+    metrics:
+      - { label: Returned,  expr: "sum(net_total_base)" }
+      - { label: Notes,     expr: "count()" }
+      - { label: Units,     expr: "sum(total_units)" }
+    sort: Returned
+    limit: 200
+
+  # On the LINES: a voucher is a payment run and a line is one
+  # manufacturer being paid, so this counts payments rather than runs.
+  supplier_voucher_report:
+    title: Payments to Suppliers
+    icon: cash-banknote
+    table: supplier_voucher_lines
+    group_by: { field: supplier.name, label: Supplier }
+    split_by: { field: payment_mode, label: Mode }
+    params:
+      - { field: supplier_voucher.entry_date, type: date_range }
+      - { field: supplier,                    type: select }
+      - { field: cash_account,                type: select }
+      - { field: payment_mode,                type: multiselect }
+    metrics:
+      - { label: Paid,     expr: "sum(amount_base)" }
+      - { label: Payments, expr: "count()" }
+    sort: Paid
+    limit: 300
+
+  all_suppliers_balance:
+    title: All Suppliers Balance
+    icon: scale
+    table: suppliers
+    group_by: { field: name, label: Supplier }
+    params:
+      - { field: default_currency, type: select }
+      - { field: country,          type: contains }
+      - { field: active,           type: boolean }
+    metrics:
+      - { label: Balance, expr: "sum(balance)" }
+    having: "balance != 0"
+    sort: Balance
+    limit: 500
+
+  # ---- Sales side ---------------------------------------------------
+  sale_invoice_report:
+    title: Sale Invoice Report
+    icon: file-invoice
+    table: sale_invoices
+    filter: "status != 'cancelled' && status != 'draft'"
+    group_by: { field: invoice_date, bucket: day, label: Day }
+    params:
+      - { field: invoice_date, type: date_range }
+      - { field: customer,     type: select }
+      - { field: salesman,     type: select }
+      - { field: booker,       type: select }
+      - { field: payment_type, type: select }
+      - { field: status,       type: multiselect }
+      - { field: currency,     type: select }
+    metrics:
+      - { label: Sales,    expr: "sum(net_total_base)" }
+      - { label: Invoices, expr: "count()" }
+      - { label: Profit,   expr: "sum(gross_profit)" }
+      - { label: Discount, expr: "sum(discount_value)" }
+    chart: { type: line, x: bucket, y: [Sales, Profit] }
+    limit: 400
+
+  # What was promised and has not been delivered. A distributor's
+  # morning starts with this question and there was nowhere to ask it.
+  pending_orders:
+    title: Pending Orders
+    icon: clipboard-list
+    table: sale_orders
+    filter: "status == 'draft' || status == 'confirmed'"
+    group_by: { field: booker.name, label: Booker }
+    split_by: { field: status, label: Status }
+    params:
+      - { field: customer,    type: select }
+      - { field: salesman,    type: select }
+      - { field: booker,      type: select }
+      - { field: status,      type: multiselect }
+      - { field: order_date,  type: date_range }
+      - { field: required_by, type: date_range }
+    metrics:
+      - { label: Value,  expr: "sum(net_total)" }
+      - { label: Orders, expr: "count()" }
+      - { label: Units,  expr: "sum(total_units)" }
+    sort: Value
+    limit: 200
+
+  sale_return_report:
+    title: Sale Return Report
+    icon: receipt-refund
+    table: sale_returns
+    filter: "status == 'posted'"
+    group_by: { field: return_date, bucket: month, label: Month }
+    split_by: { field: reason, label: Reason }
+    params:
+      - { field: return_date, type: date_range }
+      - { field: customer,    type: select }
+      - { field: salesman,    type: select }
+      - { field: reason,      type: select }
+      - { field: status,      type: multiselect }
+    metrics:
+      - { label: Returned, expr: "sum(net_total_base)" }
+      - { label: Notes,    expr: "count()" }
+    chart: { type: bar, x: bucket, y: [Returned] }
+
+  # On the LINES rather than on the vouchers, because that is where the
+  # money is now: one voucher is a collection run and one line is one
+  # shop paying. Counting vouchers would count runs.
+  customer_voucher_report:
+    title: Customer Receipts
+    icon: cash-register
+    table: customer_voucher_lines
+    group_by: { field: customer_voucher.entry_date, bucket: day, label: Day }
+    split_by: { field: payment_mode, label: Mode }
+    params:
+      - { field: customer_voucher.entry_date, type: date_range }
+      - { field: customer,                    type: select }
+      - { field: cash_account,                type: select }
+      - { field: payment_mode,                type: multiselect }
+    metrics:
+      - { label: Received, expr: "sum(amount_base)" }
+      - { label: Discount, expr: "sum(discount_allowed)" }
+      - { label: Receipts, expr: "count()" }
+    chart: { type: bar, x: bucket, y: [Received] }
+    limit: 400
+
+  market_outstanding:
+    title: Market Outstanding
+    icon: report-money
+    table: customers
+    filter: "active"
+    group_by: { field: name, label: Customer }
+    params:
+      - { field: town,          type: select }
+      - { field: area,          type: select }
+      - { field: brick,         type: select }
+      - { field: salesman,      type: select }
+      - { field: booker,        type: select }
+      - { field: customer_type, type: select }
+      - { field: active,        type: boolean }
+    metrics:
+      - { label: Balance, expr: "sum(balance)" }
+      - { label: Limit,   expr: "sum(credit_limit)" }
+    having: "balance > 0"
+    sort: Balance
+    limit: 1000
+
+  outstanding_by_area:
+    title: Outstanding by Area
+    icon: map-2
+    table: customers
+    filter: "active"
+    group_by: { field: area.name, label: Area }
+    params:
+      - { field: town,          type: select }
+      - { field: area,          type: select }
+      - { field: brick,         type: select }
+      - { field: salesman,      type: select }
+      - { field: booker,        type: select }
+      - { field: customer_type, type: select }
+      - { field: active,        type: boolean }
+    metrics:
+      - { label: Balance,   expr: "sum(balance)" }
+      - { label: Customers, expr: "count()" }
+    sort: Balance
+    limit: 200
+
+  outstanding_by_salesman:
+    title: Outstanding by Salesman
+    icon: user-star
+    table: customers
+    filter: "active"
+    group_by: { field: salesman.name, label: Salesman }
+    params:
+      - { field: town,          type: select }
+      - { field: area,          type: select }
+      - { field: brick,         type: select }
+      - { field: salesman,      type: select }
+      - { field: booker,        type: select }
+      - { field: customer_type, type: select }
+      - { field: active,        type: boolean }
+    metrics:
+      - { label: Balance,   expr: "sum(balance)" }
+      - { label: Customers, expr: "count()" }
+    sort: Balance
+    limit: 200
+
+  # ---- Stock --------------------------------------------------------
+  available_stock_report:
+    title: Available Stock Report
+    icon: building-warehouse
+    table: batches
+    filter: "quantity > 0"
+    group_by: { field: product.name, label: Product }
+    params:
+      - { field: product,     type: select }
+      - { field: expiry_date, type: date_range }
+      - { field: received_on, type: date_range }
+      - { field: batch_no,    type: contains }
+    metrics:
+      - { label: Quantity,    expr: "sum(quantity)" }
+      - { label: Stock Value, expr: "sum(stock_value)" }
+      - { label: Batches,     expr: "count()" }
+    sort: Stock Value
+    limit: 500
+
+  stock_by_supplier:
+    title: Available Stock by Supplier
+    icon: building-factory-2
+    table: batches
+    filter: "quantity > 0"
+    group_by: { field: product.supplier.name, label: Supplier }
+    params:
+      - { field: product,     type: select }
+      - { field: expiry_date, type: date_range }
+      - { field: received_on, type: date_range }
+      - { field: batch_no,    type: contains }
+    metrics:
+      - { label: Quantity,    expr: "sum(quantity)" }
+      - { label: Stock Value, expr: "sum(stock_value)" }
+    sort: Stock Value
+    limit: 200
+
+  near_expiry_report:
+    title: Near Expiry and Expired Stock
+    icon: calendar-due
+    table: batches
+    filter: "quantity > 0 && days_to_expiry <= 180"
+    group_by: { field: product.name, label: Product }
+    params:
+      - { field: product,     type: select }
+      - { field: expiry_date, type: date_range }
+      - { field: received_on, type: date_range }
+      - { field: batch_no,    type: contains }
+    metrics:
+      - { label: Quantity,    expr: "sum(quantity)" }
+      - { label: Stock Value, expr: "sum(stock_value)" }
+      - { label: Days Left,   expr: "min(days_to_expiry)" }
+    sort: Stock Value
+    limit: 500
+
+  stock_ledger_report:
+    title: Stock Ledger Summary
+    icon: arrows-exchange
+    table: stock_ledger
+    group_by: { field: product.name, label: Product }
+    params:
+      - { field: entry_date, type: date_range }
+      - { field: product,    type: select }
+      - { field: batch,      type: select }
+      - { field: doc_type,   type: multiselect }
+    metrics:
+      - { label: Received,  expr: "sum(in_qty)" }
+      - { label: Issued,    expr: "sum(out_qty)" }
+      - { label: Net Moved, expr: "sum(movement)" }
+    sort: Issued
+    limit: 500
+
+  # ---- Money --------------------------------------------------------
+  cash_book_report:
+    title: Cash Book Summary
+    icon: cash
+    table: cash_book
+    group_by: { field: entry_date, bucket: day, label: Day }
+    split_by: { field: cash_account.name, label: Account }
+    params:
+      - { field: entry_date,   type: date_range }
+      - { field: cash_account, type: select }
+      - { field: doc_type,     type: multiselect }
+    metrics:
+      - { label: Cash In,  expr: "sum(cash_in)" }
+      - { label: Cash Out, expr: "sum(cash_out)" }
+      - { label: Net,      expr: "sum(net_amount)" }
+    chart: { type: bar, x: bucket, y: [Cash In, Cash Out] }
+    limit: 400
+
+  # Both on the LINES: a voucher is a day's petty cash and a line is one
+  # head, so "what did we spend on fuel" is a question about lines.
+  expense_report:
+    title: Expense Report
+    icon: receipt-2
+    table: expense_lines
+    group_by: { field: expense_head.name, label: Head }
+    params:
+      - { field: expense.expense_date, type: date_range }
+      - { field: expense_head,         type: select }
+      - { field: cash_account,         type: select }
+    metrics:
+      - { label: Amount,  expr: "sum(amount_base)" }
+      - { label: Entries, expr: "count()" }
+    sort: Amount
+    limit: 200
+
+  expense_monthly:
+    title: Expenses by Month
+    icon: calendar-stats
+    table: expense_lines
+    group_by: { field: expense.expense_date, bucket: month, label: Month }
+    split_by: { field: expense_head.name, label: Head }
+    params:
+      - { field: expense.expense_date, type: date_range }
+      - { field: expense_head,         type: select }
+      - { field: cash_account,         type: select }
+    metrics:
+      - { label: Amount, expr: "sum(amount_base)" }
+    chart: { type: bar, x: bucket, y: [Amount] }
+
+  # What a count found, per item. The value is what a shortage cost, not
+  # a signed net: a run that lost 40 units of one line and found 40 of
+  # another netted to zero and cost the business two mistakes.
+  stock_adjustment_report:
+    title: Stock Adjustments
+    icon: adjustments
+    table: stock_adjustment_lines
+    group_by: { field: product.name, label: Product }
+    split_by: { field: direction, label: Direction }
+    params:
+      - { field: stock_adjustment.adjustment_date, type: date_range }
+      - { field: stock_adjustment.reason,          type: select }
+      - { field: product,                          type: select }
+      - { field: batch,                            type: select }
+      - { field: direction,                        type: select }
+    metrics:
+      - { label: Units In,   expr: "sum(in_units)" }
+      - { label: Units Out,  expr: "sum(out_units)" }
+      - { label: Value Out,  expr: "sum(value_out)" }
+      - { label: Value In,   expr: "sum(value_in)" }
+      - { label: Lines,      expr: "count()" }
+    sort: Value Out
+    limit: 400
+
+  # The claim. Every lot knows its product and every product knows the
+  # manufacturer it came from, so what is owed back to a company is this
+  # report and not a column somebody has to remember to fill in.
+  adjustment_claim_by_supplier:
+    title: Adjustment Claim by Supplier
+    icon: building-factory-2
+    table: stock_adjustment_lines
+    filter: "stock_adjustment.claimable && stock_adjustment.status == 'posted'"
+    group_by: { field: product.supplier.name, label: Supplier }
+    split_by: { field: stock_adjustment.reason, label: Reason }
+    params:
+      - { field: stock_adjustment.adjustment_date, type: date_range }
+      - { field: stock_adjustment.reason,          type: select }
+      - { field: product,                          type: select }
+      - { field: batch,                            type: select }
+      - { field: direction,                        type: select }
+    metrics:
+      - { label: Units Claimed, expr: "sum(out_units)" }
+      - { label: Value Claimed, expr: "sum(value_out)" }
+      - { label: Lines,         expr: "count()" }
+    sort: Value Claimed
+    limit: 300
+
+  profit_adjustment_report:
+    title: Profit Adjustment Report
+    icon: adjustments
+    table: profit_adjustments
+    group_by: { field: reason, label: Reason }
+    split_by: { field: direction, label: Direction }
+    params:
+      - { field: entry_date, type: date_range }
+      - { field: direction,  type: select }
+      - { field: reason,     type: select }
+      - { field: product,    type: select }
+    metrics:
+      - { label: Amount,  expr: "sum(amount)" }
+      - { label: Entries, expr: "count()" }
+    sort: Amount
+
+  profit_and_loss_report:
+    title: Profit and Loss (trading)
+    icon: chart-line
+    table: sale_invoice_lines
+    group_by: { field: sale_invoice.invoice_date, bucket: month, label: Month }
+    params:
+      - { field: sale_invoice.invoice_date, type: date_range }
+      - { field: sale_invoice.customer,     type: select }
+      - { field: sale_invoice.salesman,     type: select }
+      - { field: product,                   type: select }
+      - { field: batch,                     type: select }
+    metrics:
+      - { label: Sales,  expr: "sum(line_total_base)" }
+      - { label: Cost,   expr: "sum(line_cost)" }
+      - { label: Profit, expr: "sum(line_profit)" }
+    chart: { type: line, x: bucket, y: [Sales, Profit] }
+
+  all_loan_balances:
+    title: All Loan Account Balances
+    icon: coins
+    table: loan_accounts
+    group_by: { field: name, label: Account }
+    params:
+      - { field: party_kind, type: select }
+      - { field: active,     type: boolean }
+    metrics:
+      - { label: Balance, expr: "sum(balance)" }
+    having: "balance != 0"
+    sort: Balance
+    limit: 500
+
+  loan_transaction_report:
+    title: Loan Transaction Report
+    icon: transfer
+    table: loan_transactions
+    group_by: { field: loan_account.name, label: Account }
+    split_by: { field: direction, label: Direction }
+    params:
+      - { field: entry_date,   type: date_range }
+      - { field: loan_account, type: select }
+      - { field: cash_account, type: select }
+      - { field: direction,    type: select }
+    metrics:
+      - { label: Amount,  expr: "sum(amount_base)" }
+      - { label: Entries, expr: "count()" }
+    sort: Amount
+    limit: 300
+
+  # ---- Sales analysis ----------------------------------------------
+  sales_stock_statement:
+    title: Sales Stock Statement
+    icon: clipboard-list
+    table: sale_invoice_lines
+    group_by: { field: product.name, label: Product }
+    params:
+      - { field: sale_invoice.invoice_date, type: date_range }
+      - { field: sale_invoice.customer,     type: select }
+      - { field: sale_invoice.salesman,     type: select }
+      - { field: product,                   type: select }
+      - { field: batch,                     type: select }
+    metrics:
+      - { label: Units Sold,  expr: "sum(units)" }
+      - { label: Bonus Units, expr: "sum(bonus_units)" }
+      - { label: Sales Value, expr: "sum(line_total_base)" }
+      - { label: Profit,      expr: "sum(line_profit)" }
+    sort: Sales Value
+    limit: 500
+
+  salesman_sales_statement:
+    title: Salesman Wise Sales Statement
+    icon: user-star
+    table: sale_invoices
+    filter: "status != 'cancelled' && status != 'draft'"
+    group_by: { field: salesman.name, label: Salesman }
+    params:
+      - { field: invoice_date, type: date_range }
+      - { field: customer,     type: select }
+      - { field: salesman,     type: select }
+      - { field: booker,       type: select }
+      - { field: payment_type, type: select }
+      - { field: status,       type: multiselect }
+      - { field: currency,     type: select }
+    metrics:
+      - { label: Sales,    expr: "sum(net_total_base)" }
+      - { label: Invoices, expr: "count()" }
+      - { label: Profit,   expr: "sum(gross_profit)" }
+      - { label: Discount, expr: "sum(discount_value)" }
+    sort: Sales
+    limit: 200
+
+  salesman_sales_summary:
+    title: Salesman Wise Sales Summary
+    icon: chart-bar
+    table: sale_invoices
+    filter: "status != 'cancelled' && status != 'draft'"
+    group_by: { field: invoice_date, bucket: month, label: Month }
+    split_by: { field: salesman.name, label: Salesman }
+    params:
+      - { field: invoice_date, type: date_range }
+      - { field: customer,     type: select }
+      - { field: salesman,     type: select }
+      - { field: booker,       type: select }
+      - { field: payment_type, type: select }
+      - { field: status,       type: multiselect }
+      - { field: currency,     type: select }
+    metrics:
+      - { label: Sales, expr: "sum(net_total_base)" }
+    chart: { type: line, x: bucket, y: [Sales] }
+
+  booker_sales_statement:
+    title: Booker Wise Sales Statement
+    icon: clipboard-check
+    table: sale_invoices
+    filter: "status != 'cancelled' && status != 'draft'"
+    group_by: { field: booker.name, label: Booker }
+    params:
+      - { field: invoice_date, type: date_range }
+      - { field: customer,     type: select }
+      - { field: salesman,     type: select }
+      - { field: booker,       type: select }
+      - { field: payment_type, type: select }
+      - { field: status,       type: multiselect }
+      - { field: currency,     type: select }
+    metrics:
+      - { label: Sales,    expr: "sum(net_total_base)" }
+      - { label: Invoices, expr: "count()" }
+      - { label: Profit,   expr: "sum(gross_profit)" }
+    sort: Sales
+    limit: 200
+
+  booker_sales_summary:
+    title: Booker Wise Sales Summary
+    icon: chart-histogram
+    table: sale_invoices
+    filter: "status != 'cancelled' && status != 'draft'"
+    group_by: { field: invoice_date, bucket: month, label: Month }
+    split_by: { field: booker.name, label: Booker }
+    params:
+      - { field: invoice_date, type: date_range }
+      - { field: customer,     type: select }
+      - { field: salesman,     type: select }
+      - { field: booker,       type: select }
+      - { field: payment_type, type: select }
+      - { field: status,       type: multiselect }
+      - { field: currency,     type: select }
+    metrics:
+      - { label: Sales, expr: "sum(net_total_base)" }
+    chart: { type: line, x: bucket, y: [Sales] }
+
+  town_wise_sales:
+    title: Town Wise Sales
+    icon: building-community
+    table: sale_invoices
+    filter: "status != 'cancelled' && status != 'draft'"
+    group_by: { field: customer.town.name, label: Town }
+    params:
+      - { field: invoice_date, type: date_range }
+      - { field: customer,     type: select }
+      - { field: salesman,     type: select }
+      - { field: booker,       type: select }
+      - { field: payment_type, type: select }
+      - { field: status,       type: multiselect }
+      - { field: currency,     type: select }
+    metrics:
+      - { label: Sales,    expr: "sum(net_total_base)" }
+      - { label: Invoices, expr: "count()" }
+    sort: Sales
+    limit: 200
+
+  area_wise_sales:
+    title: Area Wise Sales
+    icon: map-2
+    table: sale_invoices
+    filter: "status != 'cancelled' && status != 'draft'"
+    group_by: { field: customer.area.name, label: Area }
+    params:
+      - { field: invoice_date, type: date_range }
+      - { field: customer,     type: select }
+      - { field: salesman,     type: select }
+      - { field: booker,       type: select }
+      - { field: payment_type, type: select }
+      - { field: status,       type: multiselect }
+      - { field: currency,     type: select }
+    metrics:
+      - { label: Sales,    expr: "sum(net_total_base)" }
+      - { label: Invoices, expr: "count()" }
+    sort: Sales
+    limit: 200
+
+  brick_wise_sales:
+    title: Brick Wise Sales
+    icon: map-pin
+    table: sale_invoices
+    filter: "status != 'cancelled' && status != 'draft'"
+    group_by: { field: customer.brick.name, label: Brick }
+    params:
+      - { field: invoice_date, type: date_range }
+      - { field: customer,     type: select }
+      - { field: salesman,     type: select }
+      - { field: booker,       type: select }
+      - { field: payment_type, type: select }
+      - { field: status,       type: multiselect }
+      - { field: currency,     type: select }
+    metrics:
+      - { label: Sales,    expr: "sum(net_total_base)" }
+      - { label: Invoices, expr: "count()" }
+    sort: Sales
+    limit: 300
+
+  customer_wise_sales:
+    title: Customer Wise Sales Report
+    icon: building-store
+    table: sale_invoices
+    filter: "status != 'cancelled' && status != 'draft'"
+    group_by: { field: customer.name, label: Customer }
+    params:
+      - { field: invoice_date, type: date_range }
+      - { field: customer,     type: select }
+      - { field: salesman,     type: select }
+      - { field: booker,       type: select }
+      - { field: payment_type, type: select }
+      - { field: status,       type: multiselect }
+      - { field: currency,     type: select }
+    metrics:
+      - { label: Sales,    expr: "sum(net_total_base)" }
+      - { label: Invoices, expr: "count()" }
+      - { label: Profit,   expr: "sum(gross_profit)" }
+    sort: Sales
+    limit: 1000
+
+  discount_claim_report:
+    title: Discount Claim Report
+    icon: discount
+    table: sale_invoice_lines
+    group_by: { field: product.supplier.name, label: Supplier }
+    params:
+      - { field: sale_invoice.invoice_date, type: date_range }
+      - { field: sale_invoice.customer,     type: select }
+      - { field: sale_invoice.salesman,     type: select }
+      - { field: product,                   type: select }
+      - { field: batch,                     type: select }
+    metrics:
+      - { label: Discount,    expr: "sum(discount_amount)" }
+      - { label: Sales Value, expr: "sum(line_total_base)" }
+      - { label: Units,       expr: "sum(units)" }
+    sort: Discount
+    limit: 200
+
+  bonus_claim_report:
+    title: Bonus Claim Report
+    icon: gift
+    table: sale_invoice_lines
+    group_by: { field: product.supplier.name, label: Supplier }
+    params:
+      - { field: sale_invoice.invoice_date, type: date_range }
+      - { field: sale_invoice.customer,     type: select }
+      - { field: sale_invoice.salesman,     type: select }
+      - { field: product,                   type: select }
+      - { field: batch,                     type: select }
+    metrics:
+      - { label: Bonus Units, expr: "sum(bonus_units)" }
+      - { label: Bonus Value, expr: "sum(bonus_value)" }
+    sort: Bonus Value
+    limit: 200
+
+  item_net_price_claim:
+    title: Item Wise Net Price Claim
+    icon: tag
+    table: sale_invoice_lines
+    group_by: { field: product.name, label: Product }
+    params:
+      - { field: sale_invoice.invoice_date, type: date_range }
+      - { field: sale_invoice.customer,     type: select }
+      - { field: sale_invoice.salesman,     type: select }
+      - { field: product,                   type: select }
+      - { field: batch,                     type: select }
+    metrics:
+      - { label: Issued Units,   expr: "sum(issued_units)" }
+      - { label: Net Value,      expr: "sum(line_total_base)" }
+      - { label: Avg Net Price,  expr: "avg(net_unit_price_base)" }
+      - { label: Discount,       expr: "sum(discount_amount)" }
+    sort: Net Value
+    limit: 500
+
+  item_cost_price_claim:
+    title: Item Wise Cost Price Claim
+    icon: currency-afghani
+    table: purchase_lines
+    group_by: { field: product.name, label: Product }
+    params:
+      - { field: purchase.purchase_date, type: date_range }
+      - { field: purchase.supplier,      type: select }
+      - { field: product,                type: select }
+      - { field: expiry_date,            type: date_range }
+    metrics:
+      - { label: Received Units, expr: "sum(received_units)" }
+      - { label: Cost Value,     expr: "sum(line_total_base)" }
+      - { label: Avg Net Cost,   expr: "avg(net_unit_cost_base)" }
+      - { label: Bonus Value,    expr: "sum(bonus_value)" }
+    sort: Cost Value
+    limit: 500
+
+  product_sales_report:
+    title: Product Sales Report
+    icon: pill
+    table: sale_invoice_lines
+    group_by: { field: product.name, label: Product }
+    params:
+      - { field: sale_invoice.invoice_date, type: date_range }
+      - { field: sale_invoice.customer,     type: select }
+      - { field: sale_invoice.salesman,     type: select }
+      - { field: product,                   type: select }
+      - { field: batch,                     type: select }
+    metrics:
+      - { label: Units,  expr: "sum(units)" }
+      - { label: Value,  expr: "sum(line_total_base)" }
+      - { label: Profit, expr: "sum(line_profit)" }
+    sort: Value
+    limit: 100
+    chart: { type: bar, x: bucket, y: [Value] }
+
+  category_wise_sales:
+    title: Category Wise Sales
+    icon: tags
+    table: sale_invoice_lines
+    group_by: { field: product.category.name, label: Category }
+    params:
+      - { field: sale_invoice.invoice_date, type: date_range }
+      - { field: sale_invoice.customer,     type: select }
+      - { field: sale_invoice.salesman,     type: select }
+      - { field: product,                   type: select }
+      - { field: batch,                     type: select }
+    metrics:
+      - { label: Units, expr: "sum(units)" }
+      - { label: Value, expr: "sum(line_total_base)" }
+    sort: Value
+    chart: { type: donut, x: bucket, y: [Value] }
+    limit: 50
+
+  supplier_wise_sales:
+    title: Supplier Wise Sales
+    icon: building-factory-2
+    table: sale_invoice_lines
+    group_by: { field: product.supplier.name, label: Supplier }
+    params:
+      - { field: sale_invoice.invoice_date, type: date_range }
+      - { field: sale_invoice.customer,     type: select }
+      - { field: sale_invoice.salesman,     type: select }
+      - { field: product,                   type: select }
+      - { field: batch,                     type: select }
+    metrics:
+      - { label: Units,  expr: "sum(units)" }
+      - { label: Value,  expr: "sum(line_total_base)" }
+      - { label: Profit, expr: "sum(line_profit)" }
+    sort: Value
+    limit: 100
 
 dashboard:
+  title: Today
   cards:
-    - { label: Appointments, report: by_service, metric: Appointments, agg: sum, icon: calendar-event, color: cyan }
-  charts: [by_service]
+    - { label: Sales Today,      report: sale_invoice_report, metric: Sales,    agg: last, icon: file-invoice, color: blue }
+    - { label: Profit Today,     report: sale_invoice_report, metric: Profit,   agg: last, icon: trending-up,  color: green }
+    - { label: Invoices Today,   report: sale_invoice_report, metric: Invoices, agg: last, icon: receipt,      color: cyan }
+    - { label: Market Outstanding, report: market_outstanding, metric: Balance, agg: sum,  icon: report-money, color: orange,
+        roles: [admin, manager, accountant] }
+    - { label: Payable to Suppliers, report: all_suppliers_balance, metric: Balance, agg: sum, icon: scale, color: red,
+        roles: [admin, manager, accountant] }
+    - { label: Stock Value,      report: available_stock_report, metric: Stock Value, agg: sum, icon: building-warehouse, color: teal }
+    - { label: Cash Received Today, report: customer_voucher_report, metric: Received, agg: last, icon: cash-register, color: lime,
+        roles: [admin, manager, accountant] }
+    - { label: Expenses This Month, report: expense_monthly, metric: Amount, agg: last, icon: receipt-2, color: grape,
+        roles: [admin, manager, accountant] }
+  charts:
+    - sale_invoice_report
+    - profit_and_loss_report
+    - product_sales_report
+    - { report: cash_book_report, roles: [admin, manager, accountant] }
+    - salesman_sales_summary
+    - purchase_report
+
+watches:
+  expiring_batches:
+    table: batches
+    when: "quantity > 0 && days_to_expiry <= 90 && days_to_expiry > 0"
+    every: daily
+    to: { role: manager }
+    level: warning
+    title: "concat('Batch ', batch_no, ' expires in ', days_to_expiry, ' days')"
+    body:  "concat(quantity, ' units still in stock, worth ', stock_value, ' AFN.')"
+    link: batches
+    link_id: "id"
+    limit: 200
+
+  expired_stock:
+    table: batches
+    when: "quantity > 0 && is_expired"
+    every: daily
+    to: { role: manager }
+    level: critical
+    title: "concat('Expired batch ', batch_no, ' is still in stock')"
+    body:  "concat(quantity, ' units expired on ', expiry_date, '.')"
+    link: batches
+    link_id: "id"
+    limit: 200
+
+  low_stock_products:
+    table: products
+    when: "active && is_low"
+    every: daily
+    to: { role: manager }
+    level: warning
+    title: "concat('Low stock: ', name)"
+    body:  "concat('Only ', stock, ' units left against a minimum of ', min_stock, '.')"
+    link: products
+    link_id: "id"
+    limit: 200
+
+  customers_over_limit:
+    table: customers
+    when: "active && over_limit"
+    every: daily
+    to: { role: manager }
+    level: warning
+    title: "concat(name, ' is over its credit limit')"
+    body:  "concat('Balance ', balance, ' AFN against a limit of ', credit_limit, ' AFN.')"
+    link: customers
+    link_id: "id"
+    limit: 200
+
+  cheques_due:
+    table: customer_voucher_lines
+    when: "cheque_status == 'pending' && days_between(today(), cheque_date) <= 0"
+    every: daily
+    to: { role: accountant }
+    level: warning
+    title: "concat('Cheque ', coalesce(cheque_no, '-'), ' is due')"
+    body:  "concat(amount_base, ' AFN from a receipt voucher, dated ', cheque_date, ', is still marked pending.')"
+    link: customer_voucher_lines
+    link_id: "id"
+    limit: 200
+
+  overdue_invoices:
+    table: sale_invoices
+    when: "status == 'posted' && days_between(today(), due_date) < 0"
+    every: daily
+    to: { role: accountant }
+    level: warning
+    title: "concat('Invoice ', invoice_no, ' is overdue')"
+    body:  "concat(net_total_base, ' AFN was due on ', due_date, '.')"
+    link: sale_invoices
+    link_id: "id"
+    limit: 200
