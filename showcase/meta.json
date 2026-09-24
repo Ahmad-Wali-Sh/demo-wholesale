@@ -1,0 +1,69 @@
+{
+  "slug": "wholesale",
+  "name": "Medical Wholesaler",
+  "sector": "Pharmaceutical distribution",
+  "working_title": true,
+  "summary": "Sales, purchasing, batch stock, customer credit and accounts for medical wholesalers who sell on credit to pharmacies.",
+  "built_for": "Medical and pharmaceutical wholesalers and distributors.",
+  "covers": [
+    "Sales",
+    "Purchasing",
+    "Stock",
+    "Accounts",
+    "Reports",
+    "Users"
+  ],
+  "problem": [
+    "A wholesaler sits between importers and hundreds of pharmacies. Orders come in from bookers in the field, goods leave by batch and expiry date, and customers pay in instalments.",
+    "When that runs on paper, credit balances drift, stock counts stop meaning anything, and every dispute turns into a search through old invoices. This application keeps each order, invoice and payment tied to the same customer account."
+  ],
+  "features": [
+    {
+      "title": "Sales and orders",
+      "points": [
+        "Orders booked by salesmen and bookers, then invoiced",
+        "Discount and bonus per line, sold from a batch",
+        "Returns and customer receipts, printed as vouchers"
+      ]
+    },
+    {
+      "title": "Purchasing",
+      "points": [
+        "Supplier invoices in afghanis, dollars or rupees",
+        "Batch and expiry recorded on receipt",
+        "Returns to suppliers and supplier payments"
+      ]
+    },
+    {
+      "title": "Stock",
+      "points": [
+        "Stock per product and batch",
+        "Near-expiry and available-stock reports",
+        "Adjustments with the reason recorded"
+      ]
+    },
+    {
+      "title": "Accounts",
+      "points": [
+        "Customer and supplier ledgers with running balances",
+        "Cash book with totals, brought forward and closing balance per cash box",
+        "Loans, expenses and profit and loss"
+      ]
+    },
+    {
+      "title": "Reports",
+      "points": [
+        "Sales by salesman, booker, town, area and product",
+        "Market outstanding by area and salesman",
+        "Discount and bonus claims per supplier"
+      ]
+    },
+    {
+      "title": "Users",
+      "points": [
+        "Roles for owner, manager, accountant, storekeeper and data entry",
+        "A record of who created or changed what"
+      ]
+    }
+  ]
+}

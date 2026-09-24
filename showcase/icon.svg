@@ -1,0 +1,21 @@
+<svg class="art" viewBox="0 0 480 360" aria-hidden="true" focusable="false"><path class="a d" d="M70 118 C 150 58, 238 150, 318 96 S 404 66, 430 80"/>
+    <circle class="p" cx="70" cy="118" r="7"/>
+    <circle class="fa" cx="192" cy="104" r="3.5"/><circle class="fa" cx="318" cy="96" r="3.5"/>
+    <path class="fa" d="M430 94 C 424 86 419 80 419 74 a11 11 0 0 1 22 0 c0 6 -5 12 -11 20 Z"/>
+    <circle class="p" cx="430" cy="74" r="3.5" stroke="none"/>
+    <text x="232" y="150">3 / 5 DELIVERED</text>
+    <line x1="30" y1="298" x2="450" y2="298"/>
+    <rect class="p" x="60" y="168" width="200" height="108" rx="4"/>
+    <rect class="af" x="60" y="244" width="200" height="8"/>
+    <text x="80" y="196">ORD-1042</text>
+    <line class="s" x1="80" y1="212" x2="184" y2="212"/><line class="s" x1="80" y1="226" x2="150" y2="226"/>
+    <path class="p" d="M260 196 H318 L346 232 V276 H260 Z"/>
+    <path class="af" d="M270 206 H312 L331 230 H270 Z"/>
+    <path class="a" d="M270 206 H312 L331 230 H270 Z"/>
+    <line x1="54" y1="276" x2="352" y2="276"/>
+    <circle class="p" cx="110" cy="280" r="18"/><circle cx="110" cy="280" r="6"/>
+    <circle class="p" cx="300" cy="280" r="18"/><circle cx="300" cy="280" r="6"/>
+    <rect class="p" x="372" y="240" width="58" height="58" rx="2"/>
+    <line class="a" x1="401" y1="240" x2="401" y2="262"/>
+    <rect class="p" x="382" y="196" width="44" height="44" rx="2"/>
+    <line class="a" x1="404" y1="196" x2="404" y2="214"/></svg>
