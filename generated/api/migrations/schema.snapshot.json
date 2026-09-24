@@ -1,0 +1,1014 @@
+{
+  "format": 1,
+  "tables": [
+    {
+      "name": "users",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "username TEXT NOT NULL UNIQUE",
+        "password TEXT NOT NULL",
+        "name TEXT",
+        "role_id INTEGER REFERENCES roles(id)",
+        "active INTEGER NOT NULL DEFAULT 1",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "roles",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "name TEXT NOT NULL UNIQUE",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "role_permissions",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "role_id INTEGER NOT NULL REFERENCES roles(id) ON DELETE CASCADE",
+        "table_name TEXT NOT NULL",
+        "can_create TEXT NOT NULL DEFAULT 'false' CHECK(can_create IN ('true', 'false'))",
+        "can_read TEXT NOT NULL DEFAULT 'false' CHECK(can_read IN ('true', 'false', 'own', 'scope'))",
+        "can_update TEXT NOT NULL DEFAULT 'false' CHECK(can_update IN ('true', 'false', 'own', 'scope'))",
+        "can_delete TEXT NOT NULL DEFAULT 'false' CHECK(can_delete IN ('true', 'false', 'own', 'scope'))",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "UNIQUE (role_id, table_name)"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "companies",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "name TEXT NOT NULL UNIQUE",
+        "code TEXT NOT NULL UNIQUE",
+        "active INTEGER NOT NULL DEFAULT 1",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "user_companies",
+      "lines": [
+        "user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE",
+        "company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "PRIMARY KEY (user_id, company_id)"
+      ]
+    },
+    {
+      "name": "sequences",
+      "lines": [
+        "key TEXT NOT NULL",
+        "period TEXT NOT NULL",
+        "value INTEGER NOT NULL DEFAULT 0",
+        "PRIMARY KEY (key, period)"
+      ],
+      "without_rowid": true
+    },
+    {
+      "name": "watch_fires",
+      "lines": [
+        "watch TEXT NOT NULL",
+        "row_id INTEGER NOT NULL",
+        "period TEXT NOT NULL",
+        "fired_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "PRIMARY KEY (watch, row_id, period)"
+      ],
+      "without_rowid": true
+    },
+    {
+      "name": "print_layouts",
+      "lines": [
+        "view_key TEXT PRIMARY KEY",
+        "config TEXT NOT NULL",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ]
+    },
+    {
+      "name": "backup_config",
+      "lines": [
+        "id INTEGER PRIMARY KEY CHECK (id = 1)",
+        "schedule TEXT NOT NULL DEFAULT 'off' CHECK(schedule IN ('off', 'hourly', 'daily', 'weekly'))",
+        "hour INTEGER NOT NULL DEFAULT 2 CHECK(hour BETWEEN 0 AND 23)",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "backup_destinations",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "name TEXT NOT NULL UNIQUE",
+        "path TEXT",
+        "active INTEGER NOT NULL DEFAULT 1",
+        "retain INTEGER NOT NULL DEFAULT 7 CHECK(retain \u003e= 0)",
+        "include_uploads INTEGER NOT NULL DEFAULT 1",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "backup_log",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "name TEXT NOT NULL",
+        "destination_id INTEGER REFERENCES backup_destinations(id) ON DELETE SET NULL",
+        "path TEXT NOT NULL",
+        "size_bytes INTEGER NOT NULL DEFAULT 0",
+        "kind TEXT NOT NULL DEFAULT 'manual' CHECK(kind IN ('manual', 'scheduled', 'pre-restore'))",
+        "includes_uploads INTEGER NOT NULL DEFAULT 0",
+        "taken_by INTEGER REFERENCES users(id)",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ]
+    },
+    {
+      "name": "audit_log",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "table_name TEXT NOT NULL",
+        "row_id INTEGER NOT NULL",
+        "event TEXT NOT NULL CHECK(event IN ('create', 'update', 'delete'))",
+        "user_id INTEGER",
+        "actor TEXT",
+        "changes TEXT",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ]
+    },
+    {
+      "name": "accounts",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "code TEXT NOT NULL UNIQUE",
+        "name TEXT NOT NULL",
+        "type TEXT NOT NULL CHECK(type IN ('asset', 'liability', 'equity', 'revenue', 'expense'))",
+        "parent_code TEXT REFERENCES accounts(code)",
+        "active INTEGER NOT NULL DEFAULT 1",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "journal_entries",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "entry_date TEXT NOT NULL",
+        "memo TEXT",
+        "source_table TEXT",
+        "source_id INTEGER",
+        "reverses_id INTEGER REFERENCES journal_entries(id)",
+        "company_id INTEGER REFERENCES companies(id)",
+        "created_by INTEGER",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ]
+    },
+    {
+      "name": "journal_lines",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "entry_id INTEGER NOT NULL REFERENCES journal_entries(id)",
+        "account_code TEXT NOT NULL REFERENCES accounts(code)",
+        "debit REAL NOT NULL DEFAULT 0 CHECK(debit \u003e= 0)",
+        "credit REAL NOT NULL DEFAULT 0 CHECK(credit \u003e= 0)",
+        "memo TEXT",
+        "CHECK((debit = 0) \u003c\u003e (credit = 0))"
+      ]
+    },
+    {
+      "name": "api_keys",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "name TEXT NOT NULL",
+        "prefix TEXT NOT NULL UNIQUE",
+        "key_hash TEXT NOT NULL",
+        "role_id INTEGER REFERENCES roles(id)",
+        "user_id INTEGER REFERENCES users(id)",
+        "active INTEGER NOT NULL DEFAULT 1",
+        "expires_at TEXT",
+        "last_used_at TEXT",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "notifications",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "title TEXT NOT NULL",
+        "body TEXT",
+        "level TEXT NOT NULL DEFAULT 'info' CHECK(level IN ('info', 'warning', 'critical'))",
+        "link_table TEXT",
+        "link_id INTEGER",
+        "user_id INTEGER REFERENCES users(id)",
+        "role TEXT",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "CHECK((user_id IS NULL) \u003c\u003e (role IS NULL))"
+      ]
+    },
+    {
+      "name": "notifications_reads",
+      "lines": [
+        "notification_id INTEGER NOT NULL REFERENCES notifications(id)",
+        "user_id INTEGER NOT NULL REFERENCES users(id)",
+        "read_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "PRIMARY KEY (notification_id, user_id)"
+      ],
+      "without_rowid": true
+    },
+    {
+      "name": "settings",
+      "lines": [
+        "id INTEGER PRIMARY KEY CHECK (id = 1)",
+        "app_name TEXT DEFAULT 'Pharma Wholesale'",
+        "legal_name TEXT",
+        "logo TEXT",
+        "address TEXT",
+        "phone TEXT",
+        "phone_2 TEXT",
+        "email TEXT",
+        "license_no TEXT",
+        "tin_number TEXT",
+        "invoice_terms TEXT DEFAULT 'Goods once sold are not returnable without prior approval. Claims within 3 days.'",
+        "voucher_note TEXT",
+        "credit_days INTEGER CHECK(credit_days \u003e= 0) DEFAULT 30",
+        "low_stock_days INTEGER CHECK(low_stock_days \u003e= 0) DEFAULT 60",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "areas",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "name TEXT NOT NULL",
+        "note TEXT",
+        "town_id INTEGER REFERENCES towns(id) ON DELETE RESTRICT",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "batches",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "batch_no TEXT NOT NULL",
+        "cost_price REAL CHECK(cost_price \u003e= 0) DEFAULT 0",
+        "expiry_date TEXT NOT NULL",
+        "note TEXT",
+        "quantity INTEGER DEFAULT 0",
+        "received_on TEXT",
+        "product_id INTEGER REFERENCES products(id) ON DELETE RESTRICT",
+        "company_id INTEGER NOT NULL REFERENCES companies(id)",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "bookers",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "active INTEGER DEFAULT 1",
+        "address TEXT",
+        "code TEXT NOT NULL",
+        "commission_rate REAL CHECK(commission_rate BETWEEN 0 AND 100) DEFAULT 0",
+        "joined_on TEXT",
+        "name TEXT NOT NULL",
+        "phone TEXT",
+        "target_amount REAL CHECK(target_amount \u003e= 0) DEFAULT 0",
+        "town_id INTEGER REFERENCES towns(id) ON DELETE RESTRICT",
+        "company_id INTEGER NOT NULL REFERENCES companies(id)",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "UNIQUE (company_id, code)"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "bricks",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "code TEXT",
+        "name TEXT NOT NULL",
+        "area_id INTEGER REFERENCES areas(id) ON DELETE RESTRICT",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "cash_accounts",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "account_code TEXT REFERENCES accounts(code) NOT NULL",
+        "account_no TEXT",
+        "active INTEGER DEFAULT 1",
+        "bank_name TEXT",
+        "currency TEXT CHECK(currency IN ('AFN', 'USD', 'PKR', 'EUR', 'IRR', 'TRY')) NOT NULL DEFAULT 'AFN'",
+        "kind TEXT CHECK(kind IN ('cash', 'bank', 'hawala')) NOT NULL DEFAULT 'cash'",
+        "name TEXT NOT NULL UNIQUE",
+        "company_id INTEGER NOT NULL REFERENCES companies(id)",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "cash_book",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "cash_in REAL DEFAULT 0",
+        "cash_out REAL DEFAULT 0",
+        "description TEXT",
+        "doc_no TEXT",
+        "doc_type TEXT CHECK(doc_type IN ('opening', 'receipt', 'payment', 'expense', 'loan', 'adjustment')) NOT NULL DEFAULT 'adjustment'",
+        "entry_date TEXT NOT NULL",
+        "cash_account_id INTEGER REFERENCES cash_accounts(id) ON DELETE RESTRICT",
+        "company_id INTEGER NOT NULL REFERENCES companies(id)",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "customer_ledger",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "credit REAL DEFAULT 0",
+        "debit REAL DEFAULT 0",
+        "doc_no TEXT",
+        "doc_type TEXT CHECK(doc_type IN ('opening', 'sale_invoice', 'sale_return', 'receipt', 'adjustment')) NOT NULL DEFAULT 'adjustment'",
+        "entry_date TEXT NOT NULL",
+        "memo TEXT",
+        "customer_id INTEGER REFERENCES customers(id) ON DELETE RESTRICT",
+        "company_id INTEGER NOT NULL REFERENCES companies(id)",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "customer_voucher_lines",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "amount REAL CHECK(amount \u003e= 0) NOT NULL",
+        "amount_base REAL DEFAULT 0",
+        "cheque_date TEXT",
+        "cheque_no TEXT",
+        "cheque_status TEXT CHECK(cheque_status IN ('not_applicable', 'pending', 'cleared', 'bounced')) NOT NULL DEFAULT 'not_applicable'",
+        "description TEXT",
+        "discount_allowed REAL CHECK(discount_allowed \u003e= 0) DEFAULT 0",
+        "payment_mode TEXT CHECK(payment_mode IN ('cash', 'bank_transfer', 'hawala', 'cheque', 'adjustment')) NOT NULL DEFAULT 'cash'",
+        "cash_account_id INTEGER REFERENCES cash_accounts(id) ON DELETE RESTRICT",
+        "customer_id INTEGER REFERENCES customers(id) ON DELETE RESTRICT",
+        "customer_voucher_id INTEGER REFERENCES customer_vouchers(id) ON DELETE RESTRICT",
+        "company_id INTEGER NOT NULL REFERENCES companies(id)",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "customer_vouchers",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "currency TEXT CHECK(currency IN ('AFN', 'USD', 'PKR', 'EUR', 'IRR', 'TRY')) NOT NULL DEFAULT 'AFN'",
+        "description TEXT",
+        "direction TEXT CHECK(direction IN ('receipt', 'refund_paid')) NOT NULL DEFAULT 'receipt'",
+        "entry_date TEXT NOT NULL",
+        "exchange_rate REAL CHECK(exchange_rate \u003e= 0) DEFAULT 1",
+        "note TEXT",
+        "ref_no TEXT",
+        "voucher_no TEXT NOT NULL",
+        "salesman_id INTEGER REFERENCES salesmen(id) ON DELETE RESTRICT",
+        "company_id INTEGER NOT NULL REFERENCES companies(id)",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "deleted_at TEXT",
+        "UNIQUE (company_id, voucher_no)"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "customers",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "active INTEGER DEFAULT 1",
+        "address TEXT",
+        "code TEXT NOT NULL",
+        "credit_days INTEGER CHECK(credit_days \u003e= 0) DEFAULT 30",
+        "credit_limit REAL CHECK(credit_limit \u003e= 0) DEFAULT 0",
+        "customer_type TEXT CHECK(customer_type IN ('pharmacy', 'hospital', 'clinic', 'sub_distributor', 'doctor', 'other')) NOT NULL DEFAULT 'pharmacy'",
+        "license_no TEXT",
+        "name TEXT NOT NULL",
+        "note TEXT",
+        "opening_balance REAL DEFAULT 0",
+        "phone TEXT",
+        "phone_2 TEXT",
+        "shop_name TEXT",
+        "area_id INTEGER REFERENCES areas(id) ON DELETE RESTRICT",
+        "booker_id INTEGER REFERENCES bookers(id) ON DELETE RESTRICT",
+        "brick_id INTEGER REFERENCES bricks(id) ON DELETE RESTRICT",
+        "salesman_id INTEGER REFERENCES salesmen(id) ON DELETE RESTRICT",
+        "town_id INTEGER REFERENCES towns(id) ON DELETE RESTRICT",
+        "visitor_id INTEGER REFERENCES visitors(id) ON DELETE RESTRICT",
+        "company_id INTEGER NOT NULL REFERENCES companies(id)",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "UNIQUE (company_id, code)"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "dosage_forms",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "abbreviation TEXT",
+        "name TEXT NOT NULL UNIQUE",
+        "company_id INTEGER NOT NULL REFERENCES companies(id)",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "expense_heads",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "account_code TEXT REFERENCES accounts(code) NOT NULL",
+        "name TEXT NOT NULL UNIQUE",
+        "note TEXT",
+        "company_id INTEGER NOT NULL REFERENCES companies(id)",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "expense_lines",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "amount REAL CHECK(amount \u003e= 0) NOT NULL",
+        "amount_base REAL DEFAULT 0",
+        "description TEXT",
+        "cash_account_id INTEGER REFERENCES cash_accounts(id) ON DELETE RESTRICT",
+        "expense_id INTEGER REFERENCES expenses(id) ON DELETE RESTRICT",
+        "expense_head_id INTEGER REFERENCES expense_heads(id) ON DELETE RESTRICT",
+        "company_id INTEGER NOT NULL REFERENCES companies(id)",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "expenses",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "currency TEXT CHECK(currency IN ('AFN', 'USD', 'PKR', 'EUR', 'IRR', 'TRY')) NOT NULL DEFAULT 'AFN'",
+        "description TEXT NOT NULL",
+        "exchange_rate REAL CHECK(exchange_rate \u003e= 0) DEFAULT 1",
+        "expense_date TEXT NOT NULL",
+        "note TEXT",
+        "ref_no TEXT",
+        "voucher_no TEXT NOT NULL",
+        "salesman_id INTEGER REFERENCES salesmen(id) ON DELETE RESTRICT",
+        "company_id INTEGER NOT NULL REFERENCES companies(id)",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "deleted_at TEXT",
+        "UNIQUE (company_id, voucher_no)"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "loan_accounts",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "active INTEGER DEFAULT 1",
+        "address TEXT",
+        "code TEXT NOT NULL",
+        "name TEXT NOT NULL",
+        "note TEXT",
+        "opening_balance REAL DEFAULT 0",
+        "party_kind TEXT CHECK(party_kind IN ('staff', 'owner', 'relative', 'business', 'bank', 'other')) NOT NULL DEFAULT 'other'",
+        "phone TEXT",
+        "company_id INTEGER NOT NULL REFERENCES companies(id)",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "UNIQUE (company_id, code)"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "loan_ledger",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "credit REAL DEFAULT 0",
+        "debit REAL DEFAULT 0",
+        "description TEXT",
+        "doc_no TEXT",
+        "doc_type TEXT CHECK(doc_type IN ('opening', 'disbursement', 'repayment', 'adjustment')) NOT NULL DEFAULT 'adjustment'",
+        "entry_date TEXT NOT NULL",
+        "loan_account_id INTEGER REFERENCES loan_accounts(id) ON DELETE RESTRICT",
+        "company_id INTEGER NOT NULL REFERENCES companies(id)",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "loan_transactions",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "amount REAL CHECK(amount \u003e= 0) NOT NULL",
+        "amount_base REAL DEFAULT 0",
+        "currency TEXT CHECK(currency IN ('AFN', 'USD', 'PKR', 'EUR', 'IRR', 'TRY')) NOT NULL DEFAULT 'AFN'",
+        "description TEXT",
+        "direction TEXT CHECK(direction IN ('given', 'received')) NOT NULL DEFAULT 'given'",
+        "entry_date TEXT NOT NULL",
+        "exchange_rate REAL CHECK(exchange_rate \u003e= 0) DEFAULT 1",
+        "ref_no TEXT",
+        "voucher_no TEXT NOT NULL",
+        "cash_account_id INTEGER REFERENCES cash_accounts(id) ON DELETE RESTRICT",
+        "loan_account_id INTEGER REFERENCES loan_accounts(id) ON DELETE RESTRICT",
+        "company_id INTEGER NOT NULL REFERENCES companies(id)",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "deleted_at TEXT",
+        "UNIQUE (company_id, voucher_no)"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "product_categories",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "name TEXT NOT NULL UNIQUE",
+        "note TEXT",
+        "company_id INTEGER NOT NULL REFERENCES companies(id)",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "products",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "active INTEGER DEFAULT 1",
+        "barcode TEXT",
+        "code TEXT NOT NULL",
+        "cost_price REAL CHECK(cost_price \u003e= 0) DEFAULT 0",
+        "generic_name TEXT",
+        "min_stock INTEGER CHECK(min_stock \u003e= 0) DEFAULT 0",
+        "name TEXT NOT NULL",
+        "narcotic INTEGER DEFAULT 0",
+        "pack_size TEXT",
+        "photo TEXT",
+        "rack_no TEXT",
+        "retail_price REAL CHECK(retail_price \u003e= 0) DEFAULT 0",
+        "strength TEXT",
+        "trade_price REAL CHECK(trade_price \u003e= 0) DEFAULT 0",
+        "units_per_carton INTEGER CHECK(units_per_carton \u003e= 1) DEFAULT 1",
+        "category_id INTEGER REFERENCES product_categories(id) ON DELETE RESTRICT",
+        "dosage_form_id INTEGER REFERENCES dosage_forms(id) ON DELETE RESTRICT",
+        "supplier_id INTEGER REFERENCES suppliers(id) ON DELETE RESTRICT",
+        "company_id INTEGER NOT NULL REFERENCES companies(id)",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "UNIQUE (company_id, code)"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "profit_adjustments",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "amount REAL CHECK(amount \u003e= 0) NOT NULL",
+        "description TEXT NOT NULL",
+        "direction TEXT CHECK(direction IN ('increase', 'decrease')) NOT NULL DEFAULT 'increase'",
+        "entry_date TEXT NOT NULL",
+        "note TEXT",
+        "reason TEXT CHECK(reason IN ('stock_gain', 'stock_loss', 'expiry_writeoff', 'damage', 'rounding', 'rate_difference', 'other')) NOT NULL DEFAULT 'other'",
+        "voucher_no TEXT NOT NULL",
+        "product_id INTEGER REFERENCES products(id) ON DELETE RESTRICT",
+        "company_id INTEGER NOT NULL REFERENCES companies(id)",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "deleted_at TEXT",
+        "UNIQUE (company_id, voucher_no)"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "purchase_lines",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "batch_no TEXT NOT NULL",
+        "bonus_units INTEGER CHECK(bonus_units \u003e= 0) DEFAULT 0",
+        "cartons INTEGER DEFAULT 0",
+        "cost_price REAL CHECK(cost_price \u003e= 0) NOT NULL",
+        "cost_price_base REAL DEFAULT 0",
+        "discount_percent REAL CHECK(discount_percent BETWEEN 0 AND 100) DEFAULT 0",
+        "expiry_date TEXT NOT NULL",
+        "loose_units INTEGER DEFAULT 0",
+        "trade_price REAL CHECK(trade_price \u003e= 0) DEFAULT 0",
+        "units INTEGER DEFAULT 0",
+        "product_id INTEGER REFERENCES products(id) ON DELETE RESTRICT",
+        "purchase_id INTEGER REFERENCES purchases(id) ON DELETE RESTRICT",
+        "company_id INTEGER NOT NULL REFERENCES companies(id)",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "purchase_return_lines",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "cost_price REAL CHECK(cost_price \u003e= 0) NOT NULL",
+        "cost_price_base REAL DEFAULT 0",
+        "line_reason TEXT",
+        "units INTEGER CHECK(units \u003e= 1) NOT NULL",
+        "batch_id INTEGER REFERENCES batches(id) ON DELETE RESTRICT",
+        "product_id INTEGER REFERENCES products(id) ON DELETE RESTRICT",
+        "purchase_return_id INTEGER REFERENCES purchase_returns(id) ON DELETE RESTRICT",
+        "company_id INTEGER NOT NULL REFERENCES companies(id)",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "purchase_returns",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "currency TEXT CHECK(currency IN ('AFN', 'USD', 'PKR', 'EUR', 'IRR', 'TRY')) NOT NULL DEFAULT 'AFN'",
+        "exchange_rate REAL CHECK(exchange_rate \u003e= 0) DEFAULT 1",
+        "note TEXT",
+        "posted_total REAL DEFAULT 0",
+        "reason TEXT CHECK(reason IN ('expiry', 'damage', 'wrong_supply', 'short_supply', 'quality', 'other')) NOT NULL DEFAULT 'other'",
+        "return_date TEXT NOT NULL",
+        "return_no TEXT NOT NULL",
+        "status TEXT CHECK(status IN ('draft', 'posted', 'cancelled')) NOT NULL DEFAULT 'draft'",
+        "supplier_id INTEGER REFERENCES suppliers(id) ON DELETE RESTRICT",
+        "company_id INTEGER NOT NULL REFERENCES companies(id)",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "deleted_at TEXT",
+        "UNIQUE (company_id, return_no)"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "purchases",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "bill_no TEXT",
+        "currency TEXT CHECK(currency IN ('AFN', 'USD', 'PKR', 'EUR', 'IRR', 'TRY')) NOT NULL DEFAULT 'AFN'",
+        "due_date TEXT",
+        "exchange_rate REAL CHECK(exchange_rate \u003e= 0) DEFAULT 1",
+        "freight REAL CHECK(freight \u003e= 0) DEFAULT 0",
+        "note TEXT",
+        "other_charges REAL CHECK(other_charges \u003e= 0) DEFAULT 0",
+        "posted_total REAL DEFAULT 0",
+        "purchase_date TEXT NOT NULL",
+        "purchase_no TEXT NOT NULL",
+        "special_discount REAL CHECK(special_discount \u003e= 0) DEFAULT 0",
+        "status TEXT CHECK(status IN ('draft', 'posted', 'cancelled')) NOT NULL DEFAULT 'draft'",
+        "supplier_id INTEGER REFERENCES suppliers(id) ON DELETE RESTRICT",
+        "company_id INTEGER NOT NULL REFERENCES companies(id)",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "deleted_at TEXT",
+        "UNIQUE (company_id, purchase_no)"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "sale_invoice_lines",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "bonus_units INTEGER CHECK(bonus_units \u003e= 0) DEFAULT 0",
+        "cost_price REAL CHECK(cost_price \u003e= 0) DEFAULT 0",
+        "discount_percent REAL CHECK(discount_percent BETWEEN 0 AND 100) DEFAULT 0",
+        "trade_price REAL CHECK(trade_price \u003e= 0) NOT NULL",
+        "trade_price_base REAL DEFAULT 0",
+        "units INTEGER CHECK(units \u003e= 1) NOT NULL",
+        "batch_id INTEGER REFERENCES batches(id) ON DELETE RESTRICT",
+        "product_id INTEGER REFERENCES products(id) ON DELETE RESTRICT",
+        "sale_invoice_id INTEGER REFERENCES sale_invoices(id) ON DELETE RESTRICT",
+        "company_id INTEGER NOT NULL REFERENCES companies(id)",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "sale_invoices",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "currency TEXT CHECK(currency IN ('AFN', 'USD', 'PKR', 'EUR', 'IRR', 'TRY')) NOT NULL DEFAULT 'AFN'",
+        "delivery_charges REAL CHECK(delivery_charges \u003e= 0) DEFAULT 0",
+        "due_date TEXT",
+        "exchange_rate REAL CHECK(exchange_rate \u003e= 0) DEFAULT 1",
+        "invoice_date TEXT NOT NULL",
+        "invoice_no TEXT NOT NULL",
+        "note TEXT",
+        "order_no TEXT",
+        "payment_type TEXT CHECK(payment_type IN ('credit', 'cash')) NOT NULL DEFAULT 'credit'",
+        "posted_total REAL DEFAULT 0",
+        "special_discount REAL CHECK(special_discount \u003e= 0) DEFAULT 0",
+        "status TEXT CHECK(status IN ('draft', 'posted', 'delivered', 'cancelled')) NOT NULL DEFAULT 'draft'",
+        "booker_id INTEGER REFERENCES bookers(id) ON DELETE RESTRICT",
+        "customer_id INTEGER REFERENCES customers(id) ON DELETE RESTRICT",
+        "sale_order_id INTEGER REFERENCES sale_orders(id) ON DELETE SET NULL",
+        "salesman_id INTEGER REFERENCES salesmen(id) ON DELETE RESTRICT",
+        "company_id INTEGER NOT NULL REFERENCES companies(id)",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "deleted_at TEXT",
+        "UNIQUE (company_id, invoice_no)"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "sale_order_lines",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "discount_percent REAL CHECK(discount_percent BETWEEN 0 AND 100) DEFAULT 0",
+        "line_note TEXT",
+        "trade_price REAL CHECK(trade_price \u003e= 0) NOT NULL",
+        "units INTEGER CHECK(units \u003e= 1) NOT NULL",
+        "product_id INTEGER REFERENCES products(id) ON DELETE RESTRICT",
+        "sale_order_id INTEGER REFERENCES sale_orders(id) ON DELETE RESTRICT",
+        "company_id INTEGER NOT NULL REFERENCES companies(id)",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "sale_orders",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "note TEXT",
+        "order_date TEXT NOT NULL",
+        "order_no TEXT NOT NULL",
+        "required_by TEXT",
+        "status TEXT CHECK(status IN ('draft', 'confirmed', 'invoiced', 'cancelled')) NOT NULL DEFAULT 'draft'",
+        "booker_id INTEGER REFERENCES bookers(id) ON DELETE RESTRICT",
+        "customer_id INTEGER REFERENCES customers(id) ON DELETE RESTRICT",
+        "salesman_id INTEGER REFERENCES salesmen(id) ON DELETE RESTRICT",
+        "company_id INTEGER NOT NULL REFERENCES companies(id)",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "deleted_at TEXT",
+        "UNIQUE (company_id, order_no)"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "sale_return_lines",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "cost_price REAL CHECK(cost_price \u003e= 0) DEFAULT 0",
+        "line_reason TEXT",
+        "restock INTEGER DEFAULT 1",
+        "trade_price REAL CHECK(trade_price \u003e= 0) NOT NULL",
+        "trade_price_base REAL DEFAULT 0",
+        "units INTEGER CHECK(units \u003e= 1) NOT NULL",
+        "batch_id INTEGER REFERENCES batches(id) ON DELETE RESTRICT",
+        "product_id INTEGER REFERENCES products(id) ON DELETE RESTRICT",
+        "sale_return_id INTEGER REFERENCES sale_returns(id) ON DELETE RESTRICT",
+        "company_id INTEGER NOT NULL REFERENCES companies(id)",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "sale_returns",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "currency TEXT CHECK(currency IN ('AFN', 'USD', 'PKR', 'EUR', 'IRR', 'TRY')) NOT NULL DEFAULT 'AFN'",
+        "exchange_rate REAL CHECK(exchange_rate \u003e= 0) DEFAULT 1",
+        "note TEXT",
+        "posted_total REAL DEFAULT 0",
+        "reason TEXT CHECK(reason IN ('expiry', 'damage', 'wrong_supply', 'over_supply', 'quality', 'customer_request', 'other')) NOT NULL DEFAULT 'other'",
+        "return_date TEXT NOT NULL",
+        "return_no TEXT NOT NULL",
+        "status TEXT CHECK(status IN ('draft', 'posted', 'cancelled')) NOT NULL DEFAULT 'draft'",
+        "customer_id INTEGER REFERENCES customers(id) ON DELETE RESTRICT",
+        "sale_invoice_id INTEGER REFERENCES sale_invoices(id) ON DELETE SET NULL",
+        "salesman_id INTEGER REFERENCES salesmen(id) ON DELETE RESTRICT",
+        "company_id INTEGER NOT NULL REFERENCES companies(id)",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "deleted_at TEXT",
+        "UNIQUE (company_id, return_no)"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "salesmen",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "active INTEGER DEFAULT 1",
+        "address TEXT",
+        "code TEXT NOT NULL",
+        "commission_rate REAL CHECK(commission_rate BETWEEN 0 AND 100) DEFAULT 0",
+        "id_card_no TEXT",
+        "joined_on TEXT",
+        "name TEXT NOT NULL",
+        "phone TEXT",
+        "photo TEXT",
+        "target_amount REAL CHECK(target_amount \u003e= 0) DEFAULT 0",
+        "town_id INTEGER REFERENCES towns(id) ON DELETE RESTRICT",
+        "company_id INTEGER NOT NULL REFERENCES companies(id)",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "UNIQUE (company_id, code)"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "stock_adjustment_lines",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "cost_price REAL CHECK(cost_price \u003e= 0) DEFAULT 0",
+        "direction TEXT CHECK(direction IN ('increase', 'decrease')) NOT NULL DEFAULT 'decrease'",
+        "line_reason TEXT",
+        "units INTEGER CHECK(units \u003e= 1) NOT NULL",
+        "batch_id INTEGER REFERENCES batches(id) ON DELETE RESTRICT",
+        "product_id INTEGER REFERENCES products(id) ON DELETE RESTRICT",
+        "stock_adjustment_id INTEGER REFERENCES stock_adjustments(id) ON DELETE RESTRICT",
+        "company_id INTEGER NOT NULL REFERENCES companies(id)",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "stock_adjustments",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "adjustment_date TEXT NOT NULL",
+        "adjustment_no TEXT NOT NULL",
+        "claimable INTEGER DEFAULT 0",
+        "note TEXT",
+        "reason TEXT CHECK(reason IN ('physical_count', 'damage', 'expiry_writeoff', 'theft', 'sample_issued', 'free_supply', 'correction', 'other')) NOT NULL DEFAULT 'physical_count'",
+        "reference TEXT",
+        "status TEXT CHECK(status IN ('draft', 'posted', 'cancelled')) NOT NULL DEFAULT 'draft'",
+        "approved_by_id INTEGER REFERENCES salesmen(id) ON DELETE RESTRICT",
+        "company_id INTEGER NOT NULL REFERENCES companies(id)",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "deleted_at TEXT",
+        "UNIQUE (company_id, adjustment_no)"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "stock_ledger",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "doc_no TEXT",
+        "doc_type TEXT CHECK(doc_type IN ('opening', 'purchase', 'purchase_return', 'sale', 'sale_return', 'adjustment')) NOT NULL DEFAULT 'adjustment'",
+        "entry_date TEXT NOT NULL",
+        "in_qty INTEGER DEFAULT 0",
+        "memo TEXT",
+        "out_qty INTEGER DEFAULT 0",
+        "rate REAL DEFAULT 0",
+        "batch_id INTEGER REFERENCES batches(id) ON DELETE SET NULL",
+        "product_id INTEGER REFERENCES products(id) ON DELETE RESTRICT",
+        "company_id INTEGER NOT NULL REFERENCES companies(id)",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "supplier_ledger",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "credit REAL DEFAULT 0",
+        "debit REAL DEFAULT 0",
+        "doc_no TEXT",
+        "doc_type TEXT CHECK(doc_type IN ('opening', 'purchase', 'purchase_return', 'payment', 'adjustment')) NOT NULL DEFAULT 'adjustment'",
+        "entry_date TEXT NOT NULL",
+        "memo TEXT",
+        "supplier_id INTEGER REFERENCES suppliers(id) ON DELETE RESTRICT",
+        "company_id INTEGER NOT NULL REFERENCES companies(id)",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "supplier_voucher_lines",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "amount REAL CHECK(amount \u003e= 0) NOT NULL",
+        "amount_base REAL DEFAULT 0",
+        "cheque_date TEXT",
+        "cheque_no TEXT",
+        "description TEXT",
+        "payment_mode TEXT CHECK(payment_mode IN ('cash', 'bank_transfer', 'hawala', 'cheque', 'adjustment')) NOT NULL DEFAULT 'cash'",
+        "cash_account_id INTEGER REFERENCES cash_accounts(id) ON DELETE RESTRICT",
+        "supplier_id INTEGER REFERENCES suppliers(id) ON DELETE RESTRICT",
+        "supplier_voucher_id INTEGER REFERENCES supplier_vouchers(id) ON DELETE RESTRICT",
+        "company_id INTEGER NOT NULL REFERENCES companies(id)",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "supplier_vouchers",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "currency TEXT CHECK(currency IN ('AFN', 'USD', 'PKR', 'EUR', 'IRR', 'TRY')) NOT NULL DEFAULT 'AFN'",
+        "description TEXT",
+        "direction TEXT CHECK(direction IN ('payment', 'refund_received')) NOT NULL DEFAULT 'payment'",
+        "entry_date TEXT NOT NULL",
+        "exchange_rate REAL CHECK(exchange_rate \u003e= 0) DEFAULT 1",
+        "note TEXT",
+        "ref_no TEXT",
+        "voucher_no TEXT NOT NULL",
+        "company_id INTEGER NOT NULL REFERENCES companies(id)",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "deleted_at TEXT",
+        "UNIQUE (company_id, voucher_no)"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "suppliers",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "active INTEGER DEFAULT 1",
+        "address TEXT",
+        "code TEXT NOT NULL",
+        "contact_person TEXT",
+        "country TEXT DEFAULT 'Afghanistan'",
+        "credit_days INTEGER CHECK(credit_days \u003e= 0) DEFAULT 30",
+        "default_currency TEXT CHECK(default_currency IN ('AFN', 'USD', 'PKR', 'EUR', 'IRR', 'TRY')) NOT NULL DEFAULT 'AFN'",
+        "email TEXT",
+        "name TEXT NOT NULL",
+        "note TEXT",
+        "opening_balance REAL DEFAULT 0",
+        "phone TEXT",
+        "phone_2 TEXT",
+        "company_id INTEGER NOT NULL REFERENCES companies(id)",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "UNIQUE (company_id, code)"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "towns",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "name TEXT NOT NULL UNIQUE",
+        "province TEXT",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))"
+      ],
+      "timestamps": true
+    },
+    {
+      "name": "visitors",
+      "lines": [
+        "id INTEGER PRIMARY KEY AUTOINCREMENT",
+        "active INTEGER DEFAULT 1",
+        "address TEXT",
+        "code TEXT NOT NULL",
+        "name TEXT NOT NULL",
+        "phone TEXT",
+        "speciality TEXT",
+        "area_id INTEGER REFERENCES areas(id) ON DELETE RESTRICT",
+        "town_id INTEGER REFERENCES towns(id) ON DELETE RESTRICT",
+        "company_id INTEGER NOT NULL REFERENCES companies(id)",
+        "created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))",
+        "UNIQUE (company_id, code)"
+      ],
+      "timestamps": true
+    }
+  ]
+}
