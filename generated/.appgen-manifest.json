@@ -1,5 +1,5 @@
 {
-  "generator": "v2.8.2",
+  "generator": "v2.9.0",
   "files": [
     ".gitignore",
     "api/.env.example",
@@ -97,6 +97,7 @@
     "web/src/components/EmptyState.jsx",
     "web/src/components/FileField.jsx",
     "web/src/components/FilterBar.jsx",
+    "web/src/components/Guide.jsx",
     "web/src/components/JalaliDateInput.jsx",
     "web/src/components/ListSummary.jsx",
     "web/src/components/LookupSelect.jsx",
@@ -107,6 +108,7 @@
     "web/src/components/TransitionBar.jsx",
     "web/src/fonts.js",
     "web/src/format.js",
+    "web/src/guide.js",
     "web/src/hooks/useSettings.js",
     "web/src/i18n.jsx",
     "web/src/jalali.js",
@@ -235,6 +237,7 @@
     "web/src/pages/settings/Backup.jsx",
     "web/src/pages/settings/Companies.jsx",
     "web/src/pages/settings/General.jsx",
+    "web/src/pages/settings/Guide.jsx",
     "web/src/pages/settings/Preferences.jsx",
     "web/src/pages/settings/PrintLayouts.jsx",
     "web/src/pages/settings/Roles.jsx",
