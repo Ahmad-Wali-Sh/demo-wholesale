@@ -501,6 +501,16 @@ router.get('/:id', async (req, res) => {
   res.json(row);
 });
 
+// The states in which a sale_orders record is finished: moved on by a
+// transition, never edited or deleted.
+const LOCKED = ["invoiced", "cancelled"];
+
+// lockedState returns the record's state when it is a locked one.
+async function lockedState(id) {
+  const row = await db.get('SELECT status AS state FROM sale_orders WHERE id = ?', [id]);
+  return row && LOCKED.includes(row.state) ? row.state : null;
+}
+
 router.post('/', async (req, res) => {
   if (permissionLevel('create', req.user.role) !== 'true') {
     return res.status(403).json({ error: 'forbidden' });
@@ -601,6 +611,10 @@ router.put('/:id', async (req, res) => {
   if (level === 'false') return res.status(403).json({ error: 'forbidden' });
   const body = { ...req.body };
   blanksToNull(body);
+  {
+    const state = await lockedState(req.params.id);
+    if (state) return res.status(409).json({ error: `this sale order is ${state.replace(/_/g, ' ')}; it can no longer be changed` });
+  }
   // A record does not move between companies. Moving one would take its
   // documents with it or leave them behind, and both are worse than
   // refusing: delete it here and create it there.
@@ -681,6 +695,10 @@ router.put('/:id', async (req, res) => {
 router.delete('/:id', async (req, res) => {
   const level = permissionLevel('delete', req.user.role);
   if (level === 'false') return res.status(403).json({ error: 'forbidden' });
+  {
+    const state = await lockedState(req.params.id);
+    if (state) return res.status(409).json({ error: `this sale order is ${state.replace(/_/g, ' ')}; it can no longer be deleted` });
+  }
   try {
     // Auditing a delete needs the row before it goes, so it is fetched
     // even though nothing else on this path requires it.

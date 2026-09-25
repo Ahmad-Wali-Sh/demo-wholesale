@@ -343,11 +343,25 @@ router.get('/:id', async (req, res) => {
   res.json(row);
 });
 
+// These are the lines of a sale_invoices, and a sale_invoices in one of these
+// states is finished: its lines are not changed through this route either.
+const PARENT_LOCKED = ["posted", "delivered", "cancelled"];
+
+async function lockedParentState(parentId) {
+  if (parentId === null || parentId === undefined) return null;
+  const row = await db.get('SELECT status AS state FROM sale_invoices WHERE id = ?', [parentId]);
+  return row && PARENT_LOCKED.includes(row.state) ? row.state : null;
+}
+
 router.post('/', async (req, res) => {
   if (permissionLevel('create', req.user.role) !== 'true') {
     return res.status(403).json({ error: 'forbidden' });
   }
   const body = { ...req.body };
+  {
+    const state = await lockedParentState(body.sale_invoice_id);
+    if (state) return res.status(409).json({ error: `this sale invoice is ${state.replace(/_/g, ' ')}; its lines can no longer change` });
+  }
   // The company comes from the session, never from the body - a company
   // on a form is a company somebody can get wrong, and one a client can
   // send is one it can lie about. "All companies" is a way of reading,
@@ -429,6 +443,11 @@ router.put('/:id', async (req, res) => {
   const level = permissionLevel('update', req.user.role);
   if (level === 'false') return res.status(403).json({ error: 'forbidden' });
   const body = { ...req.body };
+  {
+    const line = await db.get('SELECT sale_invoice_id FROM sale_invoice_lines WHERE id = ?', [req.params.id]);
+    const state = (await lockedParentState(line?.sale_invoice_id)) || (await lockedParentState(body.sale_invoice_id));
+    if (state) return res.status(409).json({ error: `this sale invoice is ${state.replace(/_/g, ' ')}; its lines can no longer change` });
+  }
   // A record does not move between companies. Moving one would take its
   // documents with it or leave them behind, and both are worse than
   // refusing: delete it here and create it there.
@@ -491,6 +510,11 @@ router.put('/:id', async (req, res) => {
 router.delete('/:id', async (req, res) => {
   const level = permissionLevel('delete', req.user.role);
   if (level === 'false') return res.status(403).json({ error: 'forbidden' });
+  {
+    const line = await db.get('SELECT sale_invoice_id FROM sale_invoice_lines WHERE id = ?', [req.params.id]);
+    const state = await lockedParentState(line?.sale_invoice_id);
+    if (state) return res.status(409).json({ error: `this sale invoice is ${state.replace(/_/g, ' ')}; its lines can no longer change` });
+  }
   try {
     const fetchParams = [req.params.id];
     // Fetched with the full SELECT when an action reads a computed
