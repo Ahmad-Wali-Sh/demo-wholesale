@@ -88,6 +88,73 @@ function emptyLine() {
   };
 }
 
+// Worked out on the page as a line is typed, the way the server works it
+// out on every save: units from cartons (packs_to) and base-currency prices
+// from the rate (converts_to). The Amount, the running total and the totals
+// panel all read those columns, and without this they sat at zero until the
+// document was saved. The server recomputes both on save and its figure is
+// the one kept.
+const PACKS = [
+];
+const CONVERTED = [
+  ["amount", "amount_base"],
+];
+
+// The factor of a line saved earlier, read back from what the server
+// computed - so changing its cartons recomputes without re-picking.
+function inferFactors(line) {
+  const out = {};
+  for (const p of PACKS) {
+    if (!p.key) continue;
+    const packs = Number(line[p.from]);
+    const base = Number(line[p.to]);
+    const loose = p.loose ? Number(line[p.loose]) || 0 : 0;
+    if (packs > 0 && Number.isFinite(base) && base - loose > 0) out[p.from] = (base - loose) / packs;
+  }
+  return out;
+}
+
+// The factor of the row just picked or scanned: its case size.
+function captureFactors(line, relationKey, row) {
+  let out = null;
+  for (const p of PACKS) {
+    if (p.key !== relationKey || !row) continue;
+    const factor = Number(row[p.column]);
+    if (factor > 0) out = { ...(out ?? line._factor ?? {}), [p.from]: factor };
+  }
+  return out;
+}
+
+function deriveLine(line, header, queryClient) {
+  const out = { ...line };
+  for (const p of PACKS) {
+    let factor;
+    if (p.key) {
+      factor = line._factor?.[p.from];
+      if (!(factor > 0) && line[p.key] !== null && line[p.key] !== undefined && line[p.key] !== '') {
+        // Picked before the page knew to remember it: the picker's own
+        // list of rows is already in the query cache.
+        const row = queryClient?.getQueryData([p.table, 'options'])?.data?.find((r) => String(r.id) === String(line[p.key]));
+        factor = Number(row?.[p.column]);
+        if (factor > 0) out._factor = { ...(line._factor ?? {}), [p.from]: factor };
+      }
+    } else {
+      factor = Number(line[p.factor]);
+    }
+    // No factor known yet (no product picked): leave what the server said.
+    if (!(factor > 0)) continue;
+    out[p.to] = (Number(line[p.from]) || 0) * factor + (p.loose ? Number(line[p.loose]) || 0 : 0);
+  }
+  if (CONVERTED.length > 0) {
+    const raw = header?.exchange_rate;
+    const rate = raw === '' || raw === null || raw === undefined ? 1 : Number(raw);
+    if (Number.isFinite(rate)) {
+      for (const [from, to] of CONVERTED) out[to] = (Number(line[from]) || 0) * rate;
+    }
+  }
+  return out;
+}
+
 // What one line is worth, compiled from the schema rather than assumed.
 //
 // The grid's Amount column and the running total under it both read this,
@@ -286,10 +353,22 @@ function SupplierVouchersDocumentInner({ record, isNew, id, navigate, queryClien
   const [lines, setLines] = useState(() =>
     isNew
       ? prefillLines && prefillLines.length > 0
-        ? prefillLines.map((l) => ({ ...emptyLine(), ...l }))
+        ? prefillLines.map((l) => ({ ...emptyLine(), ...l, _factor: inferFactors(l) }))
         : [emptyLine()]
-      : (record?.supplier_voucher_lines ?? []).map((l) => ({ ...l, _key: nextLineKey() }))
+      : (record?.supplier_voucher_lines ?? []).map((l) => ({ ...l, _key: nextLineKey(), _factor: inferFactors(l) }))
   );
+  // setLine is stable (memoized rows depend on it), so it reads the header
+  // through a ref when it works a line out.
+  const headerRef = useRef(header);
+  headerRef.current = header;
+  // A new rate re-prices every line in the base currency, as the server
+  // will when the document is saved.
+  const rateSeen = useRef(header.exchange_rate);
+  useEffect(() => {
+    if (rateSeen.current === header.exchange_rate) return;
+    rateSeen.current = header.exchange_rate;
+    setLines((current) => current.map((l) => deriveLine(l, header, queryClient)));
+  }, [header.exchange_rate]);
   // Open on an empty new document - you are filling the header in - and
   // shut once there is a line, because from then on the header is
   // something you refer to rather than something you are writing. A
@@ -338,7 +417,7 @@ function SupplierVouchersDocumentInner({ record, isNew, id, navigate, queryClien
 
 
   const setLine = useCallback((index, patch) => {
-    setLines((current) => current.map((line, i) => (i === index ? { ...line, ...patch } : line)));
+    setLines((current) => current.map((line, i) => (i === index ? deriveLine({ ...line, ...patch }, headerRef.current, queryClient) : line)));
   }, []);
 
   const removeLine = useCallback((index) => {
@@ -1014,6 +1093,7 @@ function cleanLine(line) {
   const out = { ...line };
   if (out.id === null || out.id === undefined) delete out.id;
   delete out._key;
+  delete out._factor;
   delete out.created_at;
   delete out.updated_at;
   for (const key of Object.keys(out)) {
@@ -1023,8 +1103,9 @@ function cleanLine(line) {
 }
 
 
-function applyAutoFill(line, relationKey, value) {
-  return { [relationKey]: value };
+function applyAutoFill(line, relationKey, value, row) {
+  const factors = captureFactors(line, relationKey, row);
+  return factors ? { [relationKey]: value, _factor: factors } : { [relationKey]: value };
 }
 
 function RelationSelect({ table, labelKey, label, required, value, onChange, onKeyDown, compact, defaultFlag, fillDefault }) {

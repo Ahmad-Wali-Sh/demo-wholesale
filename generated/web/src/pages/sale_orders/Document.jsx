@@ -146,6 +146,7 @@ const AUTO_FILL = {
   product_id: [["trade_price", "trade_price"]],
 };
 
+
 // What one line is worth, compiled from the schema rather than assumed.
 //
 // The grid's Amount column and the running total under it both read this,
@@ -1181,6 +1182,7 @@ function cleanLine(line) {
   const out = { ...line };
   if (out.id === null || out.id === undefined) delete out.id;
   delete out._key;
+  delete out._factor;
   delete out.created_at;
   delete out.updated_at;
   for (const key of Object.keys(out)) {
