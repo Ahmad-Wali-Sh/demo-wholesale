@@ -49,6 +49,7 @@ const COLUMNS = [
     kind: "sequence",
     numeric: false,
     isLink: true,
+    fit: "nowrap",
   },
   {
     key: "return_date",
@@ -59,6 +60,7 @@ const COLUMNS = [
     kind: "date",
     numeric: false,
     isLink: false,
+    fit: "nowrap",
   },
   {
     key: "customer_label",
@@ -69,6 +71,7 @@ const COLUMNS = [
     kind: "string",
     numeric: false,
     isLink: false,
+    fit: "name",
   },
   {
     key: "sale_invoice_label",
@@ -79,6 +82,7 @@ const COLUMNS = [
     kind: "string",
     numeric: false,
     isLink: false,
+    fit: "name",
   },
   {
     key: "salesman_label",
@@ -89,6 +93,7 @@ const COLUMNS = [
     kind: "string",
     numeric: false,
     isLink: false,
+    fit: "name",
   },
   {
     key: "reason",
@@ -99,6 +104,7 @@ const COLUMNS = [
     kind: "enum",
     numeric: false,
     isLink: false,
+    fit: "nowrap",
     enumValues: ["expiry", "damage", "wrong_supply", "over_supply", "quality", "customer_request", "other"],
   },
   {
@@ -110,6 +116,7 @@ const COLUMNS = [
     kind: "enum",
     numeric: false,
     isLink: false,
+    fit: "nowrap",
     enumValues: ["AFN", "USD", "PKR", "EUR", "IRR", "TRY"],
   },
   {
@@ -121,6 +128,7 @@ const COLUMNS = [
     kind: "decimal",
     numeric: true,
     isLink: false,
+    fit: "nowrap",
   },
   {
     key: "net_total_base",
@@ -131,6 +139,7 @@ const COLUMNS = [
     kind: "decimal",
     numeric: true,
     isLink: false,
+    fit: "nowrap",
   },
   {
     key: "status",
@@ -141,6 +150,7 @@ const COLUMNS = [
     kind: "enum",
     numeric: false,
     isLink: false,
+    fit: "nowrap",
     enumValues: ["draft", "posted", "cancelled"],
   },
 ];
@@ -545,15 +555,18 @@ export default function SaleReturnsList({ embedded = false, onOpen, onNew } = {}
                     />
                   </Table.Th>
                 )}
-                {COLUMNS.map((col) => (
+                {COLUMNS.map((col, i) => (
                   <Table.Th
                     key={col.key}
                     className="sortable-th"
                     ta={col.numeric ? 'end' : undefined}
+                    data-fit={col.fit || undefined}
+                    data-pin={(i === 0 && !selecting) || undefined}
+                    title={t(col.labelKey, col.label)}
                     onClick={() => toggleSort(col.key)}
                   >
                     <Group gap={4} wrap="nowrap" justify={col.numeric ? 'flex-end' : 'flex-start'}>
-                      <span>{t(col.labelKey, col.label)}</span>
+                      <span>{t(`${col.labelKey}.short`, t(col.labelKey, col.label))}</span>
                       <SortIndicator active={sortKey === col.key} dir={sortDir} />
                     </Group>
                   </Table.Th>
@@ -619,6 +632,8 @@ export default function SaleReturnsList({ embedded = false, onOpen, onNew } = {}
                         className={col.numeric ? 'numeric-cell' : undefined}
                         data-col
                         data-title={i === 0 || undefined}
+                        data-fit={col.fit || undefined}
+                        data-pin={(i === 0 && !selecting) || undefined}
                         data-label={t(col.labelKey, col.label)}
                       >
                         <Cell row={row} col={col} onOpen={onOpen} />

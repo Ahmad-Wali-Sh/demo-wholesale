@@ -49,6 +49,7 @@ const COLUMNS = [
     kind: "sequence",
     numeric: false,
     isLink: true,
+    fit: "nowrap",
   },
   {
     key: "order_date",
@@ -59,6 +60,7 @@ const COLUMNS = [
     kind: "date",
     numeric: false,
     isLink: false,
+    fit: "nowrap",
   },
   {
     key: "required_by",
@@ -69,6 +71,7 @@ const COLUMNS = [
     kind: "date",
     numeric: false,
     isLink: false,
+    fit: "nowrap",
   },
   {
     key: "customer_label",
@@ -79,6 +82,7 @@ const COLUMNS = [
     kind: "string",
     numeric: false,
     isLink: false,
+    fit: "name",
   },
   {
     key: "salesman_label",
@@ -89,6 +93,7 @@ const COLUMNS = [
     kind: "string",
     numeric: false,
     isLink: false,
+    fit: "name",
   },
   {
     key: "booker_label",
@@ -99,6 +104,7 @@ const COLUMNS = [
     kind: "string",
     numeric: false,
     isLink: false,
+    fit: "name",
   },
   {
     key: "status",
@@ -109,6 +115,7 @@ const COLUMNS = [
     kind: "enum",
     numeric: false,
     isLink: false,
+    fit: "nowrap",
     enumValues: ["draft", "confirmed", "invoiced", "cancelled"],
   },
   {
@@ -120,6 +127,7 @@ const COLUMNS = [
     kind: "int",
     numeric: true,
     isLink: false,
+    fit: "nowrap",
   },
   {
     key: "total_units",
@@ -130,6 +138,7 @@ const COLUMNS = [
     kind: "decimal",
     numeric: true,
     isLink: false,
+    fit: "nowrap",
   },
   {
     key: "net_total",
@@ -140,6 +149,7 @@ const COLUMNS = [
     kind: "decimal",
     numeric: true,
     isLink: false,
+    fit: "nowrap",
   },
   {
     key: "is_overdue",
@@ -150,6 +160,7 @@ const COLUMNS = [
     kind: "boolean",
     numeric: false,
     isLink: false,
+    fit: "nowrap",
   },
 ];
 
@@ -553,15 +564,18 @@ export default function SaleOrdersList({ embedded = false, onOpen, onNew } = {})
                     />
                   </Table.Th>
                 )}
-                {COLUMNS.map((col) => (
+                {COLUMNS.map((col, i) => (
                   <Table.Th
                     key={col.key}
                     className="sortable-th"
                     ta={col.numeric ? 'end' : undefined}
+                    data-fit={col.fit || undefined}
+                    data-pin={(i === 0 && !selecting) || undefined}
+                    title={t(col.labelKey, col.label)}
                     onClick={() => toggleSort(col.key)}
                   >
                     <Group gap={4} wrap="nowrap" justify={col.numeric ? 'flex-end' : 'flex-start'}>
-                      <span>{t(col.labelKey, col.label)}</span>
+                      <span>{t(`${col.labelKey}.short`, t(col.labelKey, col.label))}</span>
                       <SortIndicator active={sortKey === col.key} dir={sortDir} />
                     </Group>
                   </Table.Th>
@@ -627,6 +641,8 @@ export default function SaleOrdersList({ embedded = false, onOpen, onNew } = {})
                         className={col.numeric ? 'numeric-cell' : undefined}
                         data-col
                         data-title={i === 0 || undefined}
+                        data-fit={col.fit || undefined}
+                        data-pin={(i === 0 && !selecting) || undefined}
                         data-label={t(col.labelKey, col.label)}
                       >
                         <Cell row={row} col={col} onOpen={onOpen} />

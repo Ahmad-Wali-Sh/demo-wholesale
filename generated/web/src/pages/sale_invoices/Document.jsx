@@ -1008,17 +1008,21 @@ function SaleInvoicesDocumentInner({ record, isNew, id, navigate, queryClient, p
 
             type="native" rather than the ScrollArea default: a sticky
             head has to stick to the element that actually scrolls. */}
-        <Table.ScrollContainer minWidth={phone ? 0 : 700} maxHeight={phone ? undefined : 'min(58vh, 620px)'} type="native">
-          <Table {...styleTokens.table} stickyHeader className="line-grid stack-table">
+        {/* Every column has the width its contents need and the item
+            column (what the line IS - the product) takes the rest, never
+            less than its minimum: below the sum the grid scrolls sideways
+            instead of squeezing the name away, with the item pinned. */}
+        <Table.ScrollContainer minWidth={phone ? 0 : 796} maxHeight={phone ? undefined : 'min(58vh, 620px)'} type="native">
+          <Table {...styleTokens.table} layout={phone ? undefined : 'fixed'} stickyHeader className="line-grid stack-table">
             <Table.Thead>
               <Table.Tr>
-                <Table.Th>{t("sale_invoice_lines.product", "Product")}</Table.Th>
-                <Table.Th ta="end" w={96}>{t("sale_invoice_lines.units", "Units")}</Table.Th>
-                <Table.Th ta="end" w={96}>{t("sale_invoice_lines.bonus_units", "Bonus Units")}</Table.Th>
-                <Table.Th ta="end" w={128}>{t("sale_invoice_lines.trade_price", "Trade Price")}</Table.Th>
-                <Table.Th ta="end" w={128}>{t("sale_invoice_lines.discount_percent", "Discount Percent")}</Table.Th>
-                <Table.Th ta="end" w={128}>{t('ui.amount', 'Amount')}</Table.Th>
-                <Table.Th w={48} />
+                <Table.Th data-pin title={t("sale_invoice_lines.product", "Product")}>{t("sale_invoice_lines.product.short", t("sale_invoice_lines.product", "Product"))}</Table.Th>
+                <Table.Th w={80} ta="end" title={t("sale_invoice_lines.units", "Units")}>{t("sale_invoice_lines.units.short", t("sale_invoice_lines.units", "Units"))}</Table.Th>
+                <Table.Th w={80} ta="end" title={t("sale_invoice_lines.bonus_units", "Bonus Units")}>{t("sale_invoice_lines.bonus_units.short", t("sale_invoice_lines.bonus_units", "Bonus Units"))}</Table.Th>
+                <Table.Th w={100} ta="end" title={t("sale_invoice_lines.trade_price", "Trade Price")}>{t("sale_invoice_lines.trade_price.short", t("sale_invoice_lines.trade_price", "Trade Price"))}</Table.Th>
+                <Table.Th w={100} ta="end" title={t("sale_invoice_lines.discount_percent", "Discount Percent")}>{t("sale_invoice_lines.discount_percent.short", t("sale_invoice_lines.discount_percent", "Discount Percent"))}</Table.Th>
+                <Table.Th ta="end" w={112}>{t('ui.amount', 'Amount')}</Table.Th>
+                <Table.Th w={44} />
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>
@@ -1250,7 +1254,7 @@ const LineRow = memo(function LineRow({ line, index, setLine, removeLine, onKeyD
   const t = useT();
   return (
     <Table.Tr ref={(node) => registerRow(index, node)}>
-      <Table.Td data-cell={0} data-wide data-label={t("sale_invoice_lines.product", "Product")}>
+      <Table.Td data-cell={0} data-wide data-pin data-label={t("sale_invoice_lines.product", "Product")}>
         <RelationSelect
           table="products"
           labelKey="name"

@@ -726,16 +726,20 @@ function ExpensesDocumentInner({ record, isNew, id, navigate, queryClient, prefi
 
             type="native" rather than the ScrollArea default: a sticky
             head has to stick to the element that actually scrolls. */}
-        <Table.ScrollContainer minWidth={phone ? 0 : 700} maxHeight={phone ? undefined : 'min(58vh, 620px)'} type="native">
-          <Table {...styleTokens.table} stickyHeader className="line-grid stack-table">
+        {/* Every column has the width its contents need and the item
+            column (what the line IS - the product) takes the rest, never
+            less than its minimum: below the sum the grid scrolls sideways
+            instead of squeezing the name away, with the item pinned. */}
+        <Table.ScrollContainer minWidth={phone ? 0 : 866} maxHeight={phone ? undefined : 'min(58vh, 620px)'} type="native">
+          <Table {...styleTokens.table} layout={phone ? undefined : 'fixed'} stickyHeader className="line-grid stack-table">
             <Table.Thead>
               <Table.Tr>
-                <Table.Th>{t("expense_lines.expense_head", "Expense Head")}</Table.Th>
-                <Table.Th>{t("expense_lines.cash_account", "Cash Account")}</Table.Th>
-                <Table.Th ta="end" w={128}>{t("expense_lines.amount", "Amount")}</Table.Th>
-                <Table.Th>{t("expense_lines.description", "Description")}</Table.Th>
-                <Table.Th ta="end" w={128}>{t('ui.amount', 'Amount')}</Table.Th>
-                <Table.Th w={48} />
+                <Table.Th data-pin title={t("expense_lines.expense_head", "Expense Head")}>{t("expense_lines.expense_head.short", t("expense_lines.expense_head", "Expense Head"))}</Table.Th>
+                <Table.Th w={200} title={t("expense_lines.cash_account", "Cash Account")}>{t("expense_lines.cash_account.short", t("expense_lines.cash_account", "Cash Account"))}</Table.Th>
+                <Table.Th w={100} ta="end" title={t("expense_lines.amount", "Amount")}>{t("expense_lines.amount.short", t("expense_lines.amount", "Amount"))}</Table.Th>
+                <Table.Th w={130} title={t("expense_lines.description", "Description")}>{t("expense_lines.description.short", t("expense_lines.description", "Description"))}</Table.Th>
+                <Table.Th ta="end" w={112}>{t('ui.amount', 'Amount')}</Table.Th>
+                <Table.Th w={44} />
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>
@@ -894,7 +898,7 @@ const LineRow = memo(function LineRow({ line, index, setLine, removeLine, onKeyD
   const t = useT();
   return (
     <Table.Tr ref={(node) => registerRow(index, node)}>
-      <Table.Td data-cell={0} data-wide data-label={t("expense_lines.expense_head", "Expense Head")}>
+      <Table.Td data-cell={0} data-wide data-pin data-label={t("expense_lines.expense_head", "Expense Head")}>
         <RelationSelect
           table="expense_heads"
           labelKey="name"

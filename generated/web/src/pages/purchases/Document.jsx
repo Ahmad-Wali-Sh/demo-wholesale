@@ -937,21 +937,25 @@ function PurchasesDocumentInner({ record, isNew, id, navigate, queryClient, pref
 
             type="native" rather than the ScrollArea default: a sticky
             head has to stick to the element that actually scrolls. */}
-        <Table.ScrollContainer minWidth={phone ? 0 : 700} maxHeight={phone ? undefined : 'min(58vh, 620px)'} type="native">
-          <Table {...styleTokens.table} stickyHeader className="line-grid stack-table">
+        {/* Every column has the width its contents need and the item
+            column (what the line IS - the product) takes the rest, never
+            less than its minimum: below the sum the grid scrolls sideways
+            instead of squeezing the name away, with the item pinned. */}
+        <Table.ScrollContainer minWidth={phone ? 0 : 1262} maxHeight={phone ? undefined : 'min(58vh, 620px)'} type="native">
+          <Table {...styleTokens.table} layout={phone ? undefined : 'fixed'} stickyHeader className="line-grid stack-table">
             <Table.Thead>
               <Table.Tr>
-                <Table.Th>{t("purchase_lines.product", "Product")}</Table.Th>
-                <Table.Th>{t("purchase_lines.batch_no", "Batch No")}</Table.Th>
-                <Table.Th w={150}>{t("purchase_lines.expiry_date", "Expiry Date")}</Table.Th>
-                <Table.Th ta="end" w={96}>{t("purchase_lines.cartons", "Cartons")}</Table.Th>
-                <Table.Th ta="end" w={96}>{t("purchase_lines.loose_units", "Loose Units")}</Table.Th>
-                <Table.Th ta="end" w={96}>{t("purchase_lines.bonus_units", "Bonus Units")}</Table.Th>
-                <Table.Th ta="end" w={128}>{t("purchase_lines.cost_price", "Cost Price")}</Table.Th>
-                <Table.Th ta="end" w={128}>{t("purchase_lines.discount_percent", "Discount Percent")}</Table.Th>
-                <Table.Th ta="end" w={128}>{t("purchase_lines.trade_price", "Trade Price")}</Table.Th>
-                <Table.Th ta="end" w={128}>{t('ui.amount', 'Amount')}</Table.Th>
-                <Table.Th w={48} />
+                <Table.Th data-pin title={t("purchase_lines.product", "Product")}>{t("purchase_lines.product.short", t("purchase_lines.product", "Product"))}</Table.Th>
+                <Table.Th w={130} title={t("purchase_lines.batch_no", "Batch No")}>{t("purchase_lines.batch_no.short", t("purchase_lines.batch_no", "Batch No"))}</Table.Th>
+                <Table.Th w={156} title={t("purchase_lines.expiry_date", "Expiry Date")}>{t("purchase_lines.expiry_date.short", t("purchase_lines.expiry_date", "Expiry Date"))}</Table.Th>
+                <Table.Th w={80} ta="end" title={t("purchase_lines.cartons", "Cartons")}>{t("purchase_lines.cartons.short", t("purchase_lines.cartons", "Cartons"))}</Table.Th>
+                <Table.Th w={80} ta="end" title={t("purchase_lines.loose_units", "Loose Units")}>{t("purchase_lines.loose_units.short", t("purchase_lines.loose_units", "Loose Units"))}</Table.Th>
+                <Table.Th w={80} ta="end" title={t("purchase_lines.bonus_units", "Bonus Units")}>{t("purchase_lines.bonus_units.short", t("purchase_lines.bonus_units", "Bonus Units"))}</Table.Th>
+                <Table.Th w={100} ta="end" title={t("purchase_lines.cost_price", "Cost Price")}>{t("purchase_lines.cost_price.short", t("purchase_lines.cost_price", "Cost Price"))}</Table.Th>
+                <Table.Th w={100} ta="end" title={t("purchase_lines.discount_percent", "Discount Percent")}>{t("purchase_lines.discount_percent.short", t("purchase_lines.discount_percent", "Discount Percent"))}</Table.Th>
+                <Table.Th w={100} ta="end" title={t("purchase_lines.trade_price", "Trade Price")}>{t("purchase_lines.trade_price.short", t("purchase_lines.trade_price", "Trade Price"))}</Table.Th>
+                <Table.Th ta="end" w={112}>{t('ui.amount', 'Amount')}</Table.Th>
+                <Table.Th w={44} />
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>
@@ -1176,7 +1180,7 @@ const LineRow = memo(function LineRow({ line, index, setLine, removeLine, onKeyD
   const t = useT();
   return (
     <Table.Tr ref={(node) => registerRow(index, node)}>
-      <Table.Td data-cell={0} data-wide data-label={t("purchase_lines.product", "Product")}>
+      <Table.Td data-cell={0} data-wide data-pin data-label={t("purchase_lines.product", "Product")}>
         <RelationSelect
           table="products"
           labelKey="name"

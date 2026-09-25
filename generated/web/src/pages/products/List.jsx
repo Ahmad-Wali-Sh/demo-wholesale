@@ -48,6 +48,7 @@ const COLUMNS = [
     kind: "sequence",
     numeric: false,
     isLink: false,
+    fit: "nowrap",
   },
   {
     key: "name",
@@ -58,6 +59,7 @@ const COLUMNS = [
     kind: "string",
     numeric: false,
     isLink: true,
+    fit: "name",
   },
   {
     key: "supplier_label",
@@ -68,6 +70,7 @@ const COLUMNS = [
     kind: "string",
     numeric: false,
     isLink: false,
+    fit: "name",
   },
   {
     key: "category_label",
@@ -78,6 +81,7 @@ const COLUMNS = [
     kind: "string",
     numeric: false,
     isLink: false,
+    fit: "name",
   },
   {
     key: "pack_size",
@@ -88,6 +92,7 @@ const COLUMNS = [
     kind: "string",
     numeric: false,
     isLink: false,
+    fit: "",
   },
   {
     key: "stock",
@@ -98,6 +103,7 @@ const COLUMNS = [
     kind: "decimal",
     numeric: true,
     isLink: false,
+    fit: "nowrap",
   },
   {
     key: "cost_price",
@@ -108,6 +114,7 @@ const COLUMNS = [
     kind: "decimal",
     numeric: true,
     isLink: false,
+    fit: "nowrap",
   },
   {
     key: "trade_price",
@@ -118,6 +125,7 @@ const COLUMNS = [
     kind: "decimal",
     numeric: true,
     isLink: false,
+    fit: "nowrap",
   },
   {
     key: "stock_value",
@@ -128,6 +136,7 @@ const COLUMNS = [
     kind: "decimal",
     numeric: true,
     isLink: false,
+    fit: "nowrap",
   },
   {
     key: "is_low",
@@ -138,6 +147,7 @@ const COLUMNS = [
     kind: "boolean",
     numeric: false,
     isLink: false,
+    fit: "nowrap",
   },
 ];
 
@@ -464,15 +474,18 @@ export default function ProductsList({ embedded = false, onOpen, onNew } = {}) {
           <Table {...styleTokens.table} className="data-table stack-table" data-head={styleTokens.table.head} stickyHeader>
             <Table.Thead>
               <Table.Tr>
-                {COLUMNS.map((col) => (
+                {COLUMNS.map((col, i) => (
                   <Table.Th
                     key={col.key}
                     className="sortable-th"
                     ta={col.numeric ? 'end' : undefined}
+                    data-fit={col.fit || undefined}
+                    data-pin={(i === 0) || undefined}
+                    title={t(col.labelKey, col.label)}
                     onClick={() => toggleSort(col.key)}
                   >
                     <Group gap={4} wrap="nowrap" justify={col.numeric ? 'flex-end' : 'flex-start'}>
-                      <span>{t(col.labelKey, col.label)}</span>
+                      <span>{t(`${col.labelKey}.short`, t(col.labelKey, col.label))}</span>
                       <SortIndicator active={sortKey === col.key} dir={sortDir} />
                     </Group>
                   </Table.Th>
@@ -529,6 +542,8 @@ export default function ProductsList({ embedded = false, onOpen, onNew } = {}) {
                         className={col.numeric ? 'numeric-cell' : undefined}
                         data-col
                         data-title={i === 0 || undefined}
+                        data-fit={col.fit || undefined}
+                        data-pin={(i === 0) || undefined}
                         data-label={t(col.labelKey, col.label)}
                       >
                         <Cell row={row} col={col} onOpen={onOpen} />

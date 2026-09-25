@@ -729,19 +729,23 @@ function SupplierVouchersDocumentInner({ record, isNew, id, navigate, queryClien
 
             type="native" rather than the ScrollArea default: a sticky
             head has to stick to the element that actually scrolls. */}
-        <Table.ScrollContainer minWidth={phone ? 0 : 700} maxHeight={phone ? undefined : 'min(58vh, 620px)'} type="native">
-          <Table {...styleTokens.table} stickyHeader className="line-grid stack-table">
+        {/* Every column has the width its contents need and the item
+            column (what the line IS - the product) takes the rest, never
+            less than its minimum: below the sum the grid scrolls sideways
+            instead of squeezing the name away, with the item pinned. */}
+        <Table.ScrollContainer minWidth={phone ? 0 : 1292} maxHeight={phone ? undefined : 'min(58vh, 620px)'} type="native">
+          <Table {...styleTokens.table} layout={phone ? undefined : 'fixed'} stickyHeader className="line-grid stack-table">
             <Table.Thead>
               <Table.Tr>
-                <Table.Th>{t("supplier_voucher_lines.supplier", "Supplier")}</Table.Th>
-                <Table.Th>{t("supplier_voucher_lines.cash_account", "Cash Account")}</Table.Th>
-                <Table.Th>{t("supplier_voucher_lines.payment_mode", "Payment Mode")}</Table.Th>
-                <Table.Th ta="end" w={128}>{t("supplier_voucher_lines.amount", "Amount")}</Table.Th>
-                <Table.Th>{t("supplier_voucher_lines.cheque_no", "Cheque No")}</Table.Th>
-                <Table.Th w={150}>{t("supplier_voucher_lines.cheque_date", "Cheque Date")}</Table.Th>
-                <Table.Th>{t("supplier_voucher_lines.description", "Description")}</Table.Th>
-                <Table.Th ta="end" w={128}>{t('ui.amount', 'Amount')}</Table.Th>
-                <Table.Th w={48} />
+                <Table.Th data-pin title={t("supplier_voucher_lines.supplier", "Supplier")}>{t("supplier_voucher_lines.supplier.short", t("supplier_voucher_lines.supplier", "Supplier"))}</Table.Th>
+                <Table.Th w={200} title={t("supplier_voucher_lines.cash_account", "Cash Account")}>{t("supplier_voucher_lines.cash_account.short", t("supplier_voucher_lines.cash_account", "Cash Account"))}</Table.Th>
+                <Table.Th w={140} title={t("supplier_voucher_lines.payment_mode", "Payment Mode")}>{t("supplier_voucher_lines.payment_mode.short", t("supplier_voucher_lines.payment_mode", "Payment Mode"))}</Table.Th>
+                <Table.Th w={100} ta="end" title={t("supplier_voucher_lines.amount", "Amount")}>{t("supplier_voucher_lines.amount.short", t("supplier_voucher_lines.amount", "Amount"))}</Table.Th>
+                <Table.Th w={130} title={t("supplier_voucher_lines.cheque_no", "Cheque No")}>{t("supplier_voucher_lines.cheque_no.short", t("supplier_voucher_lines.cheque_no", "Cheque No"))}</Table.Th>
+                <Table.Th w={156} title={t("supplier_voucher_lines.cheque_date", "Cheque Date")}>{t("supplier_voucher_lines.cheque_date.short", t("supplier_voucher_lines.cheque_date", "Cheque Date"))}</Table.Th>
+                <Table.Th w={130} title={t("supplier_voucher_lines.description", "Description")}>{t("supplier_voucher_lines.description.short", t("supplier_voucher_lines.description", "Description"))}</Table.Th>
+                <Table.Th ta="end" w={112}>{t('ui.amount', 'Amount')}</Table.Th>
+                <Table.Th w={44} />
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>
@@ -900,7 +904,7 @@ const LineRow = memo(function LineRow({ line, index, setLine, removeLine, onKeyD
   const t = useT();
   return (
     <Table.Tr ref={(node) => registerRow(index, node)}>
-      <Table.Td data-cell={0} data-wide data-label={t("supplier_voucher_lines.supplier", "Supplier")}>
+      <Table.Td data-cell={0} data-wide data-pin data-label={t("supplier_voucher_lines.supplier", "Supplier")}>
         <RelationSelect
           table="suppliers"
           labelKey="name"
