@@ -27,6 +27,7 @@ import Guide from './settings/Guide.jsx';
 import Roles from './settings/Roles.jsx';
 import Backup from './settings/Backup.jsx';
 import CompaniesSettings from './settings/Companies.jsx';
+import FieldDefaults from './settings/FieldDefaults.jsx';
 import PrintLayouts from './settings/PrintLayouts.jsx';
 import Users from './Users.jsx';
 
@@ -94,6 +95,16 @@ const SECTIONS = [
     description: "The businesses this installation keeps apart.",
     Icon: IconBuilding,
     Component: CompaniesSettings,
+    // About every table at once, so it cannot be one table's permission.
+    requiresFullAccess: true,
+  },
+  {
+    path: "defaults",
+    key: "defaults",
+    label: "Defaults",
+    description: "The value each field of each form starts at.",
+    Icon: IconAdjustments,
+    Component: FieldDefaults,
     // About every table at once, so it cannot be one table's permission.
     requiresFullAccess: true,
   },
@@ -189,6 +200,7 @@ export default function Settings() {
             <Route path="roles" element={<Roles />} />
             <Route path="backup" element={<Backup />} />
             <Route path="companies" element={<CompaniesSettings />} />
+            <Route path="defaults" element={<FieldDefaults />} />
             <Route path="print" element={<PrintLayouts />} />
             <Route path="users" element={<Users />} />
             {/* An unknown section is a stale bookmark, not an error

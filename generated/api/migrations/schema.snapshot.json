@@ -92,6 +92,15 @@
       ]
     },
     {
+      "name": "field_defaults",
+      "lines": [
+        "table_name TEXT NOT NULL",
+        "field TEXT NOT NULL",
+        "value TEXT NOT NULL",
+        "PRIMARY KEY (table_name, field)"
+      ]
+    },
+    {
       "name": "backup_config",
       "lines": [
         "id INTEGER PRIMARY KEY CHECK (id = 1)",

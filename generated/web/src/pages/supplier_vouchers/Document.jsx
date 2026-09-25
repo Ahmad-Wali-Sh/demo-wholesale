@@ -39,6 +39,7 @@ import { IconAlertTriangle, IconArrowBackUp, IconCashBanknote, IconChevronDown, 
 import { apiDelete, apiGet, apiPost, apiPut } from '../../api/client.js';
 import { formatDecimal, formatValue } from '../../format.js';
 import { useT } from '../../i18n.jsx';
+import { defaultsFor, useFieldDefaults } from '../../hooks/useFieldDefaults.js';
 import { ManageButton, canManage } from '../../managers.jsx';
 import { styleTokens } from '../../theme.js';
 import PageHeader from '../../components/PageHeader.jsx';
@@ -72,6 +73,9 @@ const LINE_FIELD_COUNT = 7;
 // server; see cleanLine.
 let keySeq = 0;
 const nextLineKey = () => `line-${++keySeq}`;
+// Settings > Defaults for this document's lines, set by the page before
+// the first line is made.
+let lineDefaults = {};
 
 function emptyLine() {
   return {
@@ -85,6 +89,7 @@ function emptyLine() {
     cheque_no: '',
     cheque_date: null,
     description: '',
+    ...lineDefaults,
   };
 }
 
@@ -248,6 +253,9 @@ export default function SupplierVouchersDocument() {
     queryFn: () => apiGet(`/supplier_vouchers/${id}`),
     enabled: !isNew,
   });
+  const { all: fieldDefaults, loading: loadingDefaults } = useFieldDefaults();
+  lineDefaults = defaultsFor(fieldDefaults, "supplier_voucher_lines");
+  const headerDefaults = isNew ? defaultsFor(fieldDefaults, "supplier_vouchers") : null;
 
   const from = isNew ? parseFrom(searchParams.get('from')) : null;
   const {
@@ -266,7 +274,7 @@ export default function SupplierVouchersDocument() {
     enabled: Boolean(from) && !from.tooMany,
   });
 
-  if ((!isNew && isLoading)) {
+  if ((!isNew && isLoading) || (isNew && loadingDefaults)) {
     return (
       <Group justify="center" py="xl">
         <Loader />
@@ -337,13 +345,14 @@ export default function SupplierVouchersDocument() {
       id={id}
       navigate={navigate}
       queryClient={queryClient}
-      prefillHeader={prefillHeader}
+      prefillHeader={{ ...(headerDefaults ?? {}), ...(prefillHeader ?? {}) }}
       prefillLines={prefillLines}
+      headerDefaults={headerDefaults}
     />
   );
 }
 
-function SupplierVouchersDocumentInner({ record, isNew, id, navigate, queryClient, prefillHeader, prefillLines }) {
+function SupplierVouchersDocumentInner({ record, isNew, id, navigate, queryClient, prefillHeader, prefillLines, headerDefaults }) {
   const t = useT();
   const [header, setHeader] = useState(() =>
     isNew ? { ...EMPTY_HEADER, ...(prefillHeader ?? {}) } : { ...EMPTY_HEADER, ...record }
@@ -602,7 +611,7 @@ function SupplierVouchersDocumentInner({ record, isNew, id, navigate, queryClien
           : t('ui.saved', 'Saved'),
       });
       if (andNew) {
-        setHeader({ ...EMPTY_HEADER });
+        setHeader({ ...EMPTY_HEADER, ...(headerDefaults ?? {}) });
         setLines([emptyLine()]);
         window.scrollTo({ top: 0, behavior: 'smooth' });
         setTimeout(() => focusCell(0, 0), 50);

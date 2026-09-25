@@ -31,6 +31,7 @@ const { router: notificationRoutes } = require('./notifications.js');
 const watches = require('./watches.js');
 const { router: backupRoutes } = require('./backup.js');
 const printLayoutRoutes = require('./print-layouts.js');
+const fieldDefaultRoutes = require('./field-defaults.js');
 
 const areasRouter = require('./routes/areas.js');
 const batchesRouter = require('./routes/batches.js');
@@ -189,6 +190,7 @@ api.use('/users', userRoutes);
 api.use('/roles', roleRoutes);
 api.use('/backup', backupRoutes);
 api.use('/print-layouts', printLayoutRoutes);
+api.use('/field-defaults', fieldDefaultRoutes);
 api.use('/notifications', notificationRoutes);
 
 api.use('/areas', areasRouter);

@@ -15,6 +15,7 @@ app: pharma_wholesaler
 database: postgres
 
 features:
+  defaults: true        # Settings > Defaults: the value each form field starts at
   auth: true
   permissions: true
   companies: true

@@ -34,6 +34,7 @@ import { formatValue } from '../../format.js';
 import { styleTokens } from '../../theme.js';
 import PageHeader from '../../components/PageHeader.jsx';
 import { useT } from '../../i18n.jsx';
+import { defaultsFor, useFieldDefaults } from '../../hooks/useFieldDefaults.js';
 import { ManageButton, canManage } from '../../managers.jsx';
 import { useAuth } from '../../auth/AuthContext.jsx';
 
@@ -116,8 +117,10 @@ export default function LoanAccountsForm({ id: idProp, onDone, embedded = false 
     queryFn: () => apiGet(`/loan_accounts/${id}`),
     enabled: !isNew,
   });
+  // What Settings > Defaults says a new record starts at.
+  const { all: fieldDefaults, loading: loadingDefaults } = useFieldDefaults();
 
-  if ((!isNew && isLoading)) {
+  if ((!isNew && isLoading) || (isNew && loadingDefaults)) {
     return (
       <Group justify="center" py="xl">
         <Loader />
@@ -136,7 +139,7 @@ export default function LoanAccountsForm({ id: idProp, onDone, embedded = false 
   return (
     <LoanAccountsFormInner
       key={id}
-      initial={isNew ? { ...DEFAULT_VALUES } : { ...DEFAULT_VALUES, ...data }}
+      initial={isNew ? { ...DEFAULT_VALUES, ...defaultsFor(fieldDefaults, "loan_accounts") } : { ...DEFAULT_VALUES, ...data }}
       record={data}
       isNew={isNew}
       id={id}

@@ -39,6 +39,7 @@ import { IconAlertTriangle, IconArrowBackUp, IconChevronDown, IconChevronUp, Ico
 import { apiDelete, apiGet, apiPost, apiPut } from '../../api/client.js';
 import { formatDecimal, formatValue } from '../../format.js';
 import { useT } from '../../i18n.jsx';
+import { defaultsFor, useFieldDefaults } from '../../hooks/useFieldDefaults.js';
 import { ManageButton, canManage } from '../../managers.jsx';
 import { styleTokens } from '../../theme.js';
 import PageHeader from '../../components/PageHeader.jsx';
@@ -72,6 +73,9 @@ const LINE_FIELD_COUNT = 4;
 // server; see cleanLine.
 let keySeq = 0;
 const nextLineKey = () => `line-${++keySeq}`;
+// Settings > Defaults for this document's lines, set by the page before
+// the first line is made.
+let lineDefaults = {};
 
 function emptyLine() {
   return {
@@ -82,6 +86,7 @@ function emptyLine() {
     cash_account_id: null,
     amount: '',
     description: '',
+    ...lineDefaults,
   };
 }
 
@@ -245,6 +250,9 @@ export default function ExpensesDocument() {
     queryFn: () => apiGet(`/expenses/${id}`),
     enabled: !isNew,
   });
+  const { all: fieldDefaults, loading: loadingDefaults } = useFieldDefaults();
+  lineDefaults = defaultsFor(fieldDefaults, "expense_lines");
+  const headerDefaults = isNew ? defaultsFor(fieldDefaults, "expenses") : null;
 
   const from = isNew ? parseFrom(searchParams.get('from')) : null;
   const {
@@ -263,7 +271,7 @@ export default function ExpensesDocument() {
     enabled: Boolean(from) && !from.tooMany,
   });
 
-  if ((!isNew && isLoading)) {
+  if ((!isNew && isLoading) || (isNew && loadingDefaults)) {
     return (
       <Group justify="center" py="xl">
         <Loader />
@@ -334,13 +342,14 @@ export default function ExpensesDocument() {
       id={id}
       navigate={navigate}
       queryClient={queryClient}
-      prefillHeader={prefillHeader}
+      prefillHeader={{ ...(headerDefaults ?? {}), ...(prefillHeader ?? {}) }}
       prefillLines={prefillLines}
+      headerDefaults={headerDefaults}
     />
   );
 }
 
-function ExpensesDocumentInner({ record, isNew, id, navigate, queryClient, prefillHeader, prefillLines }) {
+function ExpensesDocumentInner({ record, isNew, id, navigate, queryClient, prefillHeader, prefillLines, headerDefaults }) {
   const t = useT();
   const [header, setHeader] = useState(() =>
     isNew ? { ...EMPTY_HEADER, ...(prefillHeader ?? {}) } : { ...EMPTY_HEADER, ...record }
@@ -599,7 +608,7 @@ function ExpensesDocumentInner({ record, isNew, id, navigate, queryClient, prefi
           : t('ui.saved', 'Saved'),
       });
       if (andNew) {
-        setHeader({ ...EMPTY_HEADER });
+        setHeader({ ...EMPTY_HEADER, ...(headerDefaults ?? {}) });
         setLines([emptyLine()]);
         window.scrollTo({ top: 0, behavior: 'smooth' });
         setTimeout(() => focusCell(0, 0), 50);
