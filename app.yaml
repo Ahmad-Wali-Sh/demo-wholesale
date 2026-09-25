@@ -1651,6 +1651,10 @@ tables:
       line_fields: [product, batch_no, expiry_date, cartons, loose_units, bonus_units, cost_price, discount_percent, trade_price]
       line_total: line_total
       scan: { field: product, by: barcode }
+      # One line per product AND batch: two batches of one medicine (two
+      # expiry dates) are two lines; the same batch picked or scanned again
+      # adds its cartons, loose and bonus units to the line already there.
+      merge_lines: { by: [product, batch_no], add: [cartons, loose_units, bonus_units] }
     workflow:
       field: status
       transitions:
@@ -3994,12 +3998,12 @@ guide:
             - en: "Choose the customer, the date, and the salesman and booker."
               fa: "مشتری، تاریخ، فروشنده و سفارش‌گیر را انتخاب کنید."
               ps: "پیرودونکی، نېټه، پلورونکی او فرمایش اخیستونکی وټاکئ."
-            - en: "Add the medicines: scan the barcode or type the name, then the units, price and discount. **Save**."
-              fa: "دواها را اضافه کنید: بارکود را اسکن کنید یا نام را بنویسید، بعد تعداد، قیمت و تخفیف. **ذخیره** را بزنید."
-              ps: "درمل زیات کړئ: بارکوډ سکن کړئ یا نوم ولیکئ، بیا شمېر، بیه او تخفیف. **خوندي کول** کېکاږئ."
-            - en: "Press **Confirm**. Print the **Picking List** for the store."
-              fa: "**تأیید** را بزنید. **Picking List** را برای گدام چاپ کنید."
-              ps: "**تاییدول** کېکاږئ. د ګدام لپاره **Picking List** چاپ کړئ."
+            - en: "Add the medicines: scan the barcode or type the name, then the units, price and discount."
+              fa: "دواها را اضافه کنید: بارکود را اسکن کنید یا نام را بنویسید، بعد تعداد، قیمت و تخفیف."
+              ps: "درمل زیات کړئ: بارکوډ سکن کړئ یا نوم ولیکئ، بیا شمېر، بیه او تخفیف."
+            - en: "Press **Save & Confirm** (or **Save draft** to finish it later). Print the **Picking List** for the store."
+              fa: "**ذخیره و تأیید** را بزنید (یا **ذخیره مسوده** تا بعداً تمامش کنید). **Picking List** را برای گدام چاپ کنید."
+              ps: "**خوندي کول او تاییدول** کېکاږئ (یا **مسوده خوندي کول** چې وروسته یې بشپړ کړئ). د ګدام لپاره **Picking List** چاپ کړئ."
           tips:
             - en: "An order moves no stock and the customer owes nothing yet - that happens on the invoice."
               fa: "سفارش ستاک را کم نمی‌کند و مشتری هنوز بدهکار نیست - این کار با فاکتور انجام می‌شود."
@@ -4020,9 +4024,9 @@ guide:
             - en: "Open the confirmed order and press **Invoice this order**."
               fa: "سفارش تأیید شده را باز کنید و **فاکتور این سفارش** را بزنید."
               ps: "تایید شوی فرمایش پرانیزئ او **د دې فرمایش بل** کېکاږئ."
-            - en: "A new invoice opens with the customer and the lines filled in. Check the units and prices, then **Save** and **Post to accounts**."
-              fa: "یک فاکتور جدید با مشتری و اقلام پُر شده باز می‌شود. تعداد و قیمت‌ها را بررسی کنید، بعد **ذخیره** و **ثبت در حسابات** را بزنید."
-              ps: "نوی بل د پیرودونکي او قلمونو سره ډک پرانیستل کېږي. شمېر او بیې وګورئ، بیا **خوندي کول** او **په حساباتو کې ثبتول** کېکاږئ."
+            - en: "A new invoice opens with the customer and the lines filled in. Check the units and prices, then press **Save & Post to accounts**."
+              fa: "یک فاکتور جدید با مشتری و اقلام پُر شده باز می‌شود. تعداد و قیمت‌ها را بررسی کنید، بعد **ذخیره و ثبت در حسابات** را بزنید."
+              ps: "نوی بل د پیرودونکي او قلمونو سره ډک پرانیستل کېږي. شمېر او بیې وګورئ، بیا **خوندي کول او په حساباتو کې ثبتول** کېکاږئ."
             - en: "Go back to the order and press **Mark invoiced**."
               fa: "به سفارش برگردید و **فاکتور شد** را بزنید."
               ps: "بېرته فرمایش ته ولاړ شئ او **بل جوړ شو** کېکاږئ."
@@ -4045,9 +4049,9 @@ guide:
             - en: "Add each medicine (scan or type), the units, any bonus units, the trade price and discount. The batch is chosen automatically - expired batches are never sold."
               fa: "هر دوا (اسکن یا نوشتن)، تعداد، بونس، قیمت فروش و تخفیف را اضافه کنید. بچ خودکار انتخاب می‌شود - بچ انقضا شده هیچ‌وقت فروخته نمی‌شود."
               ps: "هر درمل (سکن یا لیکل)، شمېر، بونس، د پلور بیه او تخفیف زیات کړئ. بچ پخپله ټاکل کېږي - تېر شوی بچ هېڅکله نه پلورل کېږي."
-            - en: "**Save**, then **Post to accounts**: the customer's account and the books are written."
-              fa: "**ذخیره** و بعد **ثبت در حسابات** را بزنید: حساب مشتری و دفاتر نوشته می‌شوند."
-              ps: "**خوندي کول** او بیا **په حساباتو کې ثبتول** کېکاږئ: د پیرودونکي حساب او دفترونه لیکل کېږي."
+            - en: "Press **Save & Post to accounts**: the customer's account and the books are written. (**Save draft** keeps it as a draft to finish later.)"
+              fa: "**ذخیره و ثبت در حسابات** را بزنید: حساب مشتری و دفاتر نوشته می‌شوند. (**ذخیره مسوده** آن را برای بعد نگه می‌دارد.)"
+              ps: "**خوندي کول او په حساباتو کې ثبتول** کېکاږئ: د پیرودونکي حساب او دفترونه لیکل کېږي. (**مسوده خوندي کول** یې د وروسته لپاره ساتي.)"
             - en: "Print the **invoice**, **delivery note** or **gate pass**. When the goods have reached the customer, press **Mark delivered**."
               fa: "**فاکتور فروش**، **نوت تحویل** یا **اجازه خروج** را چاپ کنید. وقتی جنس به مشتری رسید، **تحویل داده شد** را بزنید."
               ps: "**د پلور بل**، **د سپارلو نوټ** یا **د وتلو اجازه** چاپ کړئ. کله چې توکي پیرودونکي ته ورسېدل، **وسپارل شو** کېکاږئ."
@@ -4097,9 +4101,9 @@ guide:
             - en: "Keep only the lines and units that came back, and choose the reason (expiry, damage, wrong supply...)."
               fa: "فقط اقلام و تعدادی را که برگشته نگه دارید و دلیل را انتخاب کنید (انقضا، خرابی، تحویل اشتباه...)."
               ps: "یوازې هغه قلمونه او شمېر وساتئ چې بېرته راغلي، او لامل وټاکئ (نېټه تېره، زیانمنېدل، غلط رسول...)."
-            - en: "**Save**, then **Post to accounts**. Print the **credit note** for the customer."
-              fa: "**ذخیره** و بعد **ثبت در حسابات** را بزنید. **نوت کریدت** را برای مشتری چاپ کنید."
-              ps: "**خوندي کول** او بیا **په حساباتو کې ثبتول** کېکاږئ. د پیرودونکي لپاره **کریډټ نوټ** چاپ کړئ."
+            - en: "Press **Save & Post to accounts**. Print the **credit note** for the customer."
+              fa: "**ذخیره و ثبت در حسابات** را بزنید. **نوت کریدت** را برای مشتری چاپ کنید."
+              ps: "**خوندي کول او په حساباتو کې ثبتول** کېکاږئ. د پیرودونکي لپاره **کریډټ نوټ** چاپ کړئ."
 
         - id: customer_account
           title: { en: See what a customer owes, fa: دیدن بدهی مشتری, ps: د پیرودونکي پور لیدل }
@@ -4138,13 +4142,16 @@ guide:
             - en: "For each line: the medicine (scan or type), the batch number and expiry date, cartons and loose units, bonus, cost, discount % and the trade price."
               fa: "برای هر سطر: دوا (اسکن یا نوشتن)، شماره بچ و تاریخ انقضا، کارتن و پرچون، بونس، قیمت خرید، تخفیف ٪ و قیمت فروش."
               ps: "د هرې کرښې لپاره: درمل (سکن یا لیکل)، د بچ شمېره او د ختمېدو نېټه، کارتن او پرچون، بونس، د پېر بیه، تخفیف ٪ او د پلور بیه."
-            - en: "Add freight or other charges if any, then **Save**. The batches and stock are created."
-              fa: "اگر کرایه یا مصارف دیگر هست اضافه کنید و **ذخیره** را بزنید. بچ‌ها و ستاک ساخته می‌شوند."
-              ps: "که کرایه یا نور لګښتونه وي زیات یې کړئ، بیا **خوندي کول** کېکاږئ. بچونه او ستاک جوړېږي."
-            - en: "Press **Post to accounts** - the company's account shows what you owe. Print the **Goods Received Note**."
-              fa: "**ثبت در حسابات** را بزنید - حساب کمپنی بدهی شما را نشان می‌دهد. **رسید ورود اجناس** را چاپ کنید."
-              ps: "**په حساباتو کې ثبتول** کېکاږئ - د کمپنۍ حساب ستاسو پور ښيي. **د توکو د راتلو رسید** چاپ کړئ."
+            - en: "Add freight or other charges if any."
+              fa: "اگر کرایه یا مصارف دیگر هست اضافه کنید."
+              ps: "که کرایه یا نور لګښتونه وي زیات یې کړئ."
+            - en: "Press **Save & Post to accounts**. Saving creates the batches and stock; posting writes what you owe on the company's account. Print the **Goods Received Note**."
+              fa: "**ذخیره و ثبت در حسابات** را بزنید. ذخیره بچ‌ها و ستاک را می‌سازد؛ ثبت، بدهی شما را در حساب کمپنی می‌نویسد. **رسید ورود اجناس** را چاپ کنید."
+              ps: "**خوندي کول او په حساباتو کې ثبتول** کېکاږئ. خوندي کول بچونه او ستاک جوړوي؛ ثبتول ستاسو پور د کمپنۍ په حساب کې لیکي. **د توکو د راتلو رسید** چاپ کړئ."
           tips:
+            - en: "A medicine scanned or picked again adds to its line; the same medicine with another batch number stays a line of its own."
+              fa: "دوایی که دوباره اسکن یا انتخاب شود به همان سطر اضافه می‌شود؛ همان دوا با شماره بچ دیگر سطر جداگانه می‌ماند."
+              ps: "هغه درمل چې بیا سکن یا وټاکل شي خپلې کرښې ته ور زیاتېږي؛ همدا درمل د بل بچ شمېرې سره جلا کرښه پاتې کېږي."
             - en: "Typing cartons fills in the total units from the product's pack size."
               fa: "با نوشتن کارتن، مجموع واحدها از اندازه بسته دوا پُر می‌شود."
               ps: "د کارتن په لیکلو، ټول واحدونه د درمل د بستې له اندازې ډکېږي."
@@ -4161,9 +4168,9 @@ guide:
             - en: "Open **Purchase returns** and press **New**. Choose the company and the reason."
               fa: "**برگشت خرید** را باز کنید و **جدید** را بزنید. کمپنی و دلیل را انتخاب کنید."
               ps: "**د پیرود بیرته ستنېدل** پرانیزئ او **نوی** کېکاږئ. کمپنۍ او لامل وټاکئ."
-            - en: "Add the medicines, the units and the cost. **Save**, then **Post to accounts**. Print the **debit note**."
-              fa: "دواها، تعداد و قیمت خرید را اضافه کنید. **ذخیره** و بعد **ثبت در حسابات** را بزنید. **نوت دبت** را چاپ کنید."
-              ps: "درمل، شمېر او د پېر بیه زیات کړئ. **خوندي کول** او بیا **په حساباتو کې ثبتول** کېکاږئ. **ډېبټ نوټ** چاپ کړئ."
+            - en: "Add the medicines, the units and the cost. press **Save & Post to accounts**. Print the **debit note**."
+              fa: "دواها، تعداد و قیمت خرید را اضافه کنید. **ذخیره و ثبت در حسابات** را بزنید. **نوت دبت** را چاپ کنید."
+              ps: "درمل، شمېر او د پېر بیه زیات کړئ. **خوندي کول او په حساباتو کې ثبتول** کېکاږئ. **ډېبټ نوټ** چاپ کړئ."
 
         - id: pay_supplier
           title: { en: Pay a company, fa: پرداخت به کمپنی, ps: کمپنۍ ته ورکړه }
@@ -4225,9 +4232,9 @@ guide:
             - en: "For each line: the medicine, the batch (the first to expire is suggested), in or out, and the units."
               fa: "برای هر سطر: دوا، بچ (زودترین انقضا پیشنهاد می‌شود)، ورود یا خروج، و تعداد."
               ps: "د هرې کرښې لپاره: درمل، بچ (هغه چې ژر ختمېږي وړاندیز کېږي)، راتګ یا وتنه، او شمېر."
-            - en: "**Save**, then **Post to accounts**."
-              fa: "**ذخیره** و بعد **ثبت در حسابات** را بزنید."
-              ps: "**خوندي کول** او بیا **په حساباتو کې ثبتول** کېکاږئ."
+            - en: "Press **Save & Post to accounts**."
+              fa: "**ذخیره و ثبت در حسابات** را بزنید."
+              ps: "**خوندي کول او په حساباتو کې ثبتول** کېکاږئ."
           tips:
             - en: "Tick **claimable** when the company will pay for the loss - it appears in **Adjustment Claim by Supplier**."
               fa: "اگر کمپنی خساره را می‌پردازد، گزینه claimable را بزنید - در گزارش **Adjustment Claim by Supplier** دیده می‌شود."
