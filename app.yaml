@@ -93,6 +93,31 @@ i18n:
     "sale_invoices.bonus_value_base": { en: "Bonus value (AFN)",        fa: "ارزش بونس (افغانی)", ps: "د بونس ارزښت (افغانۍ)" }
     "sale_invoices.special_discount": { en: "Special discount (invoice currency)", fa: "تخفیف ویژه (ارز فاکتور)", ps: "ځانګړی تخفیف (د بیلنامې اسعارو)" }
     "sale_invoices.delivery_charges": { en: "Delivery charges (invoice currency)", fa: "مصارف انتقال (ارز فاکتور)", ps: "د لېږد لګښتونه (د بیلنامې اسعارو)" }
+    # Short headings for grids and lists only (forms and reports keep the
+    # full names), so a line of nine figures still leaves room for the product.
+    "purchase_lines.batch_no.short":         { en: "Batch",  fa: "بچ",        ps: "بچ" }
+    "purchase_lines.expiry_date.short":      { en: "Expiry", fa: "انقضا",     ps: "ختمېدل" }
+    "purchase_lines.bonus_units.short":      { en: "Bonus",  fa: "بونس",      ps: "بونس" }
+    "purchase_lines.cost_price.short":       { en: "Cost",   fa: "قیمت خرید", ps: "د پېر بیه" }
+    "purchase_lines.discount_percent.short": { en: "Disc %", fa: "تخفیف ٪",   ps: "تخفیف ٪" }
+    "purchase_lines.trade_price.short":      { en: "Trade",  fa: "قیمت فروش", ps: "د پلور بیه" }
+    "purchase_return_lines.cost_price.short": { en: "Cost",  fa: "قیمت خرید", ps: "د پېر بیه" }
+    "sale_invoice_lines.bonus_units.short":      { en: "Bonus",  fa: "بونس",      ps: "بونس" }
+    "sale_invoice_lines.trade_price.short":      { en: "Trade",  fa: "قیمت فروش", ps: "د پلور بیه" }
+    "sale_invoice_lines.discount_percent.short": { en: "Disc %", fa: "تخفیف ٪",   ps: "تخفیف ٪" }
+    "sale_order_lines.trade_price.short":        { en: "Trade",  fa: "قیمت فروش", ps: "د پلور بیه" }
+    "sale_order_lines.discount_percent.short":   { en: "Disc %", fa: "تخفیف ٪",   ps: "تخفیف ٪" }
+    "sale_return_lines.trade_price.short":       { en: "Trade",  fa: "قیمت فروش", ps: "د پلور بیه" }
+    "stock_adjustment_lines.cost_price.short":   { en: "Cost",   fa: "قیمت خرید", ps: "د پېر بیه" }
+    "customer_voucher_lines.discount_allowed.short": { en: "Disc.",    fa: "تخفیف",     ps: "تخفیف" }
+    "customer_voucher_lines.payment_mode.short":     { en: "Mode",     fa: "روش",       ps: "طریقه" }
+    "customer_voucher_lines.cheque_no.short":        { en: "Cheque",   fa: "چک",        ps: "چک" }
+    "customer_voucher_lines.cheque_status.short":    { en: "Cheque status", fa: "وضعیت چک", ps: "د چک حالت" }
+    "supplier_voucher_lines.payment_mode.short":     { en: "Mode",     fa: "روش",       ps: "طریقه" }
+    "supplier_voucher_lines.cheque_no.short":        { en: "Cheque",   fa: "چک",        ps: "چک" }
+    "stock_ledger.in_qty.short":  { en: "In",  fa: "ورود", ps: "راتګ" }
+    "stock_ledger.out_qty.short": { en: "Out", fa: "خروج", ps: "وتنه" }
+    "batches.expiry_date.short":  { en: "Expiry", fa: "انقضا", ps: "ختمېدل" }
     "language.en": { fa: "انگلیسی", ps: "انګلیسي" }
     "language.fa": { fa: "دری", ps: "دري" }
     "language.ps": { fa: "پشتو", ps: "پښتو" }
