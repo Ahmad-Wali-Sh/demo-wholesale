@@ -14,9 +14,23 @@ import { apiGet } from '../../api/client.js';
 import { useT } from '../../i18n.jsx';
 import { formatValue } from '../../format.js';
 import PrintFrame from '../../components/PrintFrame.jsx';
+import ListSummary from '../../components/ListSummary.jsx';
 import { readFilters, describeFilter } from '../../api/listParams.js';
 
 const PRINT_LIMIT = 2000;
+
+// ui.summary: what the rows the filters select add up to.
+const SUMMARY = {
+  totals: [
+    { key: "units", labelKey: "sale_order_lines.units", label: "Units", kind: "int" },
+    { key: "discount_amount", labelKey: "sale_order_lines.discount_amount", label: "Discount Amount", kind: "decimal" },
+    { key: "line_total", labelKey: "sale_order_lines.line_total", label: "Line Total", kind: "decimal" },
+  ],
+  by: [
+  ],
+  balance: false,
+  opening: false,
+};
 
 const COLUMNS = [
   { key: "sale_order_label", labelKey: "sale_order_lines.sale_order", label: "Sale Order", kind: "string", numeric: false },
@@ -63,6 +77,14 @@ export default function SaleOrderLinesListPrint() {
   const rows = data?.data ?? [];
   const total = data?.total ?? 0;
 
+  // The sheet ends with what it adds up to, over the same filters.
+  const summaryParams = new URLSearchParams(searchParams);
+  for (const k of ['page', 'per_page', 'sort', 'dir', 'columns']) summaryParams.delete(k);
+  const { data: summary, isLoading: summaryLoading } = useQuery({
+    queryKey: ["sale_order_lines", 'summary', summaryParams.toString()],
+    queryFn: () => apiGet(`/sale_order_lines/summary?${summaryParams.toString()}`),
+  });
+
   // What was filtered, in words. A printed subset that does not say what
   // it excluded is worse than useless - someone will read it as the whole
   // table.
@@ -81,7 +103,7 @@ export default function SaleOrderLinesListPrint() {
     <PrintFrame
       title={t("sale_order_lines", "Sale Order Lines")}
       subtitle={subtitle}
-      ready={!isLoading}
+      ready={!isLoading && !summaryLoading}
       meta={
         <Text size="xs" c="dimmed" mb="sm">
           {total.toLocaleString()} {total === 1 ? 'record' : 'records'}
@@ -111,6 +133,7 @@ export default function SaleOrderLinesListPrint() {
           ))}
         </Table.Tbody>
       </Table>
+      <ListSummary spec={SUMMARY} data={summary} print />
     </PrintFrame>
   );
 }

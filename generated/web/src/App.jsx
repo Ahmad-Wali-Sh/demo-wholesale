@@ -183,6 +183,7 @@ import TownsListPrint from './pages/towns/ListPrint.jsx';
 import VisitorsList from './pages/visitors/List.jsx';
 import VisitorsForm from './pages/visitors/Form.jsx';
 import VisitorsListPrint from './pages/visitors/ListPrint.jsx';
+import PrintSet from './components/PrintSet.jsx';
 
 // The nav, compiled from the schema.
 //
@@ -1007,6 +1008,14 @@ export default function App() {
         }
       />
       <Route
+        path="/customer_vouchers/:id/print-set"
+        element={
+          <ProtectedRoute>
+            <PrintSet sheets={{ receipt: CustomerVouchersPrintReceipt, voucher: CustomerVouchersPrintVoucher, }} />
+          </ProtectedRoute>
+        }
+      />
+      <Route
         path="/customers/print"
         element={
           <ProtectedRoute>
@@ -1207,6 +1216,14 @@ export default function App() {
         }
       />
       <Route
+        path="/purchases/:id/print-set"
+        element={
+          <ProtectedRoute>
+            <PrintSet sheets={{ cost_sheet: PurchasesPrintCostSheet, goods_in: PurchasesPrintGoodsIn, }} />
+          </ProtectedRoute>
+        }
+      />
+      <Route
         path="/sale_invoice_lines/print"
         element={
           <ProtectedRoute>
@@ -1257,6 +1274,14 @@ export default function App() {
         }
       />
       <Route
+        path="/sale_invoices/:id/print-set"
+        element={
+          <ProtectedRoute>
+            <PrintSet sheets={{ delivery_note: SaleInvoicesPrintDeliveryNote, gate_pass: SaleInvoicesPrintGatePass, invoice: SaleInvoicesPrintInvoice, }} />
+          </ProtectedRoute>
+        }
+      />
+      <Route
         path="/sale_order_lines/print"
         element={
           <ProtectedRoute>
@@ -1295,6 +1320,14 @@ export default function App() {
         element={
           <ProtectedRoute>
             <SaleOrdersPrintPickingList />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/sale_orders/:id/print-set"
+        element={
+          <ProtectedRoute>
+            <PrintSet sheets={{ order: SaleOrdersPrintOrder, picking_list: SaleOrdersPrintPickingList, }} />
           </ProtectedRoute>
         }
       />
@@ -1379,6 +1412,14 @@ export default function App() {
         element={
           <ProtectedRoute>
             <StockAdjustmentsPrintSheet />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/stock_adjustments/:id/print-set"
+        element={
+          <ProtectedRoute>
+            <PrintSet sheets={{ count_sheet: StockAdjustmentsPrintCountSheet, sheet: StockAdjustmentsPrintSheet, }} />
           </ProtectedRoute>
         }
       />

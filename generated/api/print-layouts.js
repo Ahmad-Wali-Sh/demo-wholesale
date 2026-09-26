@@ -63,14 +63,14 @@ const VIEWS = {
   "purchases.cost_sheet": [
     [],
     ["purchase_no", "purchase_date", "supplier_label", "bill_no", "currency", "exchange_rate", "freight", "other_charges"],
-    ["product_label", "batch_no", "units", "bonus_units", "cost_price", "discount_percent", "trade_price"],
+    ["product_label", "units", "bonus_units", "cost_price", "discount_percent", "trade_price"],
     ["gross_total", "net_total", "gross_total_base", "net_total_base", "discount_value", "bonus_value", "item_count", "total_units", "total_bonus"],
     [],
   ],
   "purchases.goods_in": [
     [],
     ["purchase_no", "purchase_date", "supplier_label", "bill_no", "currency", "exchange_rate"],
-    ["product_label", "batch_no", "expiry_date", "cartons", "loose_units", "units", "bonus_units", "cost_price", "discount_percent"],
+    ["product_label", "cartons", "loose_units", "units", "bonus_units", "cost_price", "discount_percent", "batch_no", "expiry_date"],
     ["gross_total", "net_total", "net_total_base", "total_units", "total_bonus"],
     [],
     [],
@@ -80,7 +80,7 @@ const VIEWS = {
   "sale_invoices.delivery_note": [
     [],
     ["invoice_no", "invoice_date", "customer_label", "salesman_label", "order_no"],
-    ["product_label", "batch_label", "units", "bonus_units"],
+    ["product_label", "units", "bonus_units"],
     [],
     [],
     [],
@@ -94,7 +94,7 @@ const VIEWS = {
   "sale_invoices.invoice": [
     [],
     ["invoice_no", "invoice_date", "due_date", "customer_label", "salesman_label", "booker_label", "payment_type", "currency", "exchange_rate"],
-    ["product_label", "batch_label", "units", "bonus_units", "trade_price", "discount_percent"],
+    ["product_label", "units", "bonus_units", "trade_price", "discount_percent"],
     ["gross_total", "special_discount", "delivery_charges", "net_total", "net_total_base"],
     [],
     [],

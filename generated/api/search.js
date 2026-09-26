@@ -36,8 +36,8 @@ const TARGETS = [
   {
     table: "batches",
     title: "Batches",
-    labelExpr: "batch_no",
-    subtitleExpr: "(SELECT name FROM products WHERE id = batches.product_id)",
+    labelExpr: "(COALESCE(batches.batch_no, '—'))",
+    subtitleExpr: "batch_no",
     columns: ["batch_no", "(SELECT name FROM products WHERE id = batches.product_id)"],
     companyScoped: true,
 
@@ -210,8 +210,8 @@ const TARGETS = [
   {
     table: "purchase_lines",
     title: "Purchase Lines",
-    labelExpr: "batch_no",
-    subtitleExpr: "(SELECT name FROM products WHERE id = purchase_lines.product_id)",
+    labelExpr: "'#' || id",
+    subtitleExpr: "batch_no",
     columns: ["batch_no", "(SELECT name FROM products WHERE id = purchase_lines.product_id)", "(SELECT purchase_no FROM purchases WHERE id = purchase_lines.purchase_id)"],
     companyScoped: true,
 
@@ -221,7 +221,7 @@ const TARGETS = [
     title: "Purchase Return Lines",
     labelExpr: "'#' || id",
     subtitleExpr: "(SELECT name FROM products WHERE id = purchase_return_lines.product_id)",
-    columns: ["(SELECT name FROM products WHERE id = purchase_return_lines.product_id)", "(SELECT batch_no FROM batches WHERE id = purchase_return_lines.batch_id)", "line_reason"],
+    columns: ["(SELECT name FROM products WHERE id = purchase_return_lines.product_id)", "(SELECT (COALESCE(batches.batch_no, '—')) FROM batches WHERE id = purchase_return_lines.batch_id)", "line_reason"],
     companyScoped: true,
 
   },
@@ -250,7 +250,7 @@ const TARGETS = [
     title: "Sale Invoice Lines",
     labelExpr: "'#' || id",
     subtitleExpr: "(SELECT name FROM products WHERE id = sale_invoice_lines.product_id)",
-    columns: ["(SELECT name FROM products WHERE id = sale_invoice_lines.product_id)", "(SELECT batch_no FROM batches WHERE id = sale_invoice_lines.batch_id)", "(SELECT invoice_no FROM sale_invoices WHERE id = sale_invoice_lines.sale_invoice_id)"],
+    columns: ["(SELECT name FROM products WHERE id = sale_invoice_lines.product_id)", "(SELECT (COALESCE(batches.batch_no, '—')) FROM batches WHERE id = sale_invoice_lines.batch_id)", "(SELECT invoice_no FROM sale_invoices WHERE id = sale_invoice_lines.sale_invoice_id)"],
     companyScoped: true,
 
   },
@@ -288,7 +288,7 @@ const TARGETS = [
     title: "Sale Return Lines",
     labelExpr: "'#' || id",
     subtitleExpr: "(SELECT name FROM products WHERE id = sale_return_lines.product_id)",
-    columns: ["(SELECT name FROM products WHERE id = sale_return_lines.product_id)", "(SELECT batch_no FROM batches WHERE id = sale_return_lines.batch_id)", "line_reason"],
+    columns: ["(SELECT name FROM products WHERE id = sale_return_lines.product_id)", "(SELECT (COALESCE(batches.batch_no, '—')) FROM batches WHERE id = sale_return_lines.batch_id)", "line_reason"],
     companyScoped: true,
 
   },
@@ -316,7 +316,7 @@ const TARGETS = [
     title: "Stock Adjustment Lines",
     labelExpr: "'#' || id",
     subtitleExpr: "line_reason",
-    columns: ["line_reason", "(SELECT name FROM products WHERE id = stock_adjustment_lines.product_id)", "(SELECT batch_no FROM batches WHERE id = stock_adjustment_lines.batch_id)"],
+    columns: ["line_reason", "(SELECT name FROM products WHERE id = stock_adjustment_lines.product_id)", "(SELECT (COALESCE(batches.batch_no, '—')) FROM batches WHERE id = stock_adjustment_lines.batch_id)"],
     companyScoped: true,
 
   },
@@ -335,7 +335,7 @@ const TARGETS = [
     title: "Stock Ledger",
     labelExpr: "doc_no",
     subtitleExpr: "memo",
-    columns: ["doc_no", "memo", "(SELECT name FROM products WHERE id = stock_ledger.product_id)", "(SELECT batch_no FROM batches WHERE id = stock_ledger.batch_id)"],
+    columns: ["doc_no", "memo", "(SELECT name FROM products WHERE id = stock_ledger.product_id)", "(SELECT (COALESCE(batches.batch_no, '—')) FROM batches WHERE id = stock_ledger.batch_id)"],
     companyScoped: true,
 
   },

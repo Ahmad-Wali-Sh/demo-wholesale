@@ -14,6 +14,7 @@ import {
   Badge,
   Button,
   Card,
+  Checkbox,
   Collapse,
   Divider,
   Group,
@@ -41,6 +42,7 @@ import { IconAlertTriangle, IconArrowBackUp, IconCheck, IconChevronDown, IconChe
 import { apiDelete, apiGet, apiPost, apiPut } from '../../api/client.js';
 import { formatDecimal, formatValue } from '../../format.js';
 import { useT } from '../../i18n.jsx';
+import { autoPrint, chooseSheets, chosenSheets, defaultSheets, printSheets } from '../../autoprint.js';
 import { defaultsFor, useFieldDefaults } from '../../hooks/useFieldDefaults.js';
 import { ManageButton, canManage } from '../../managers.jsx';
 import { styleTokens } from '../../theme.js';
@@ -71,6 +73,19 @@ const EMPTY_HEADER = {
 // starts a new line - see handleLineKeyDown.
 const LINE_FIELD_COUNT = 9;
 
+// "Print after": the sheets a reader chose to print, together, when a
+// Purchase is done - moved into "posted".
+const PRINT_AFTER = "posted";
+const PRINT_SHEETS = [
+  { view: "cost_sheet", titleKey: "purchases.print.cost_sheet", title: "Purchase Cost Sheet" },
+  { view: "goods_in", titleKey: "purchases.print.goods_in", title: "Goods Received Note" },
+];
+// Each cell's line key, and whether the line cannot be saved without it:
+// Tab and Enter do not leave such a cell empty on a line being filled in.
+const LINE_KEYS = ["product_id", "cartons", "loose_units", "bonus_units", "cost_price", "discount_percent", "trade_price", "batch_no", "expiry_date"];
+const LINE_REQUIRED = [true, false, false, false, true, false, false, false, false];
+const isBlankValue = (v) => v === null || v === undefined || v === '';
+
 // Two lines are the same line when all of these agree - the item, and
 // whatever else tells two of it apart (a batch, in or out). The same
 // thing twice is one line with more of it.
@@ -81,7 +96,7 @@ const MERGE_ITEM = ["product_id"];
 const MERGE_TRIGGER = ["product_id"];
 // The quantities that add up. A repeat pick with none typed adds one to the first.
 const MERGE_ADD = ["cartons", "loose_units", "bonus_units"];
-const MERGE_ADD_CELL = 3;
+const MERGE_ADD_CELL = 1;
 
 const isItem = (line) => MERGE_ITEM.every((k) => line[k] !== undefined && line[k] !== null && line[k] !== '');
 const mergeKey = (line) => MERGE_BY.map((k) => String(line[k] ?? '')).join('\u0001');
@@ -102,30 +117,6 @@ function sumInto(into, from) {
     if (n) next[k] = (Number(next[k]) || 0) + n;
   }
   return next;
-}
-
-// mergeDuplicates folds each line into the first line with the same key
-// and says how many lines it folded away. The first line keeps its id,
-// price and note; a later one only adds its quantities.
-function mergeDuplicates(lines) {
-  const out = [];
-  const at = new Map();
-  let merged = 0;
-  for (const line of lines) {
-    if (!isItem(line)) {
-      out.push(line);
-      continue;
-    }
-    const key = mergeKey(line);
-    if (at.has(key)) {
-      out[at.get(key)] = sumInto(out[at.get(key)], line);
-      merged++;
-    } else {
-      at.set(key, out.length);
-      out.push(line);
-    }
-  }
-  return [out, merged];
 }
 
 // The same compiled list the route enforces. A button that appears is a
@@ -201,14 +192,14 @@ function emptyLine() {
     id: null,
     _key: nextLineKey(),
     product_id: null,
-    batch_no: '',
-    expiry_date: null,
     cartons: 0,
     loose_units: 0,
     bonus_units: 0,
     cost_price: '',
     discount_percent: 0,
     trade_price: 0,
+    batch_no: '',
+    expiry_date: null,
     ...lineDefaults,
   };
 }
@@ -531,6 +522,40 @@ function PurchasesDocumentInner({ record, isNew, id, navigate, queryClient, pref
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [formError, setFormError] = useState(null);
   const [lineError, setLineError] = useState(null);
+  // The required cell Tab was refused on: { index, field }.
+  const [cellError, setCellError] = useState(null);
+  // The sheets this reader prints when the Purchase is done: their own
+  // choice on this device, else the business's (Settings > Printing).
+  const [printAfter, setPrintAfter] = useState(() => chosenSheets("purchases"));
+  useEffect(() => {
+    if (printAfter !== null) return undefined;
+    let live = true;
+    defaultSheets("purchases", PRINT_AFTER).then((v) => live && setPrintAfter(v));
+    return () => {
+      live = false;
+    };
+  }, [printAfter]);
+  const printAfterRef = useRef(printAfter);
+  printAfterRef.current = printAfter;
+  function togglePrintAfter(view) {
+    const had = printAfter ?? [];
+    const next = had.includes(view) ? had.filter((v) => v !== view) : [...had, view];
+    const ordered = PRINT_SHEETS.map((s) => s.view).filter((v) => next.includes(v));
+    chooseSheets("purchases", ordered);
+    setPrintAfter(ordered);
+  }
+  async function runPrintAfter(recordId, event) {
+    if (event !== PRINT_AFTER) {
+      autoPrint("purchases", recordId, event);
+      return;
+    }
+    const views = printAfterRef.current ?? (await defaultSheets("purchases", PRINT_AFTER));
+    printSheets("purchases", recordId, views);
+  }
+  const printAfterMove = TRANSITIONS.find((tr) => tr.to === PRINT_AFTER);
+  const printAfterLabel = printAfterMove
+    ? t('ui.print_after', 'Print after {action}', { action: t(printAfterMove.labelKey, printAfterMove.label) })
+    : t('ui.print_after_save', 'Print after saving');
   const addButtonRef = useRef(null);
   // One ref per row, so a new line can be focused the moment it exists.
   // Keyed by row index rather than by id: a line being typed has no id
@@ -572,34 +597,29 @@ function PurchasesDocumentInner({ record, isNew, id, navigate, queryClient, pref
 
 
   const setLine = useCallback((index, patch) => {
-    // The same item twice is one line with more of it. Choosing an item
-    // (or its batch, its direction) that makes this line the same as
-    // another adds this line's quantities - or one - to that line, drops
-    // this one, and puts the cursor on that line's quantity.
-    if (MERGE_TRIGGER.some((k) => k in patch)) {
-      const all = linesRef.current;
-      const candidate = { ...all[index], ...patch };
-      if (isItem(candidate)) {
-        const key = mergeKey(candidate);
-        const other = all.findIndex((l, i) => i !== index && isItem(l) && mergeKey(l) === key);
-        if (other >= 0) {
-          setLines((current) =>
-            current
-              .map((l, i) => (i === other ? deriveLine(sumInto(l, candidate), headerRef.current, queryClient) : l))
-              .filter((_, i) => i !== index)
-          );
-          const target = other > index ? other - 1 : other;
-          notifications.show({ color: 'blue', message: t('ui.line_merged', 'Already on line {n}: added to it', { n: target + 1 }) });
-          setTimeout(() => focusCellRef.current?.(target, MERGE_ADD_CELL), 0);
-          return;
-        }
-      }
-    }
+    setCellError((c) => (c && c.index === index && LINE_KEYS[c.field] in patch ? null : c));
     setLines((current) => current.map((line, i) => (i === index ? deriveLine({ ...line, ...patch }, headerRef.current, queryClient) : line)));
   }, []);
 
   const removeLine = useCallback((index) => {
     setLines((current) => current.filter((_, i) => i !== index));
+  }, []);
+
+  // The same item twice is two lines unless the operator says otherwise:
+  // a second line of it may be deliberate (another price, a bonus), so
+  // the grid keeps it and says where the first one is, with a button to
+  // fold this one into it instead.
+  const mergeInto = useCallback((index, other) => {
+    const all = linesRef.current;
+    const line = all[index];
+    if (!line || !all[other]) return;
+    setLines((current) =>
+      current
+        .map((l, i) => (i === other ? deriveLine(sumInto(l, line), headerRef.current, queryClient) : l))
+        .filter((_, i) => i !== index)
+    );
+    const target = other > index ? other - 1 : other;
+    setTimeout(() => focusCellRef.current?.(target, MERGE_ADD_CELL), 0);
   }, []);
 
   // Focus one cell of one row.
@@ -742,6 +762,23 @@ function PurchasesDocumentInner({ record, isNew, id, navigate, queryClient, pref
       const isTab = event.key === 'Tab' && !event.shiftKey;
       if (!isEnter && !isTab) return;
 
+      // A required cell on a line that is being filled in is not left
+      // empty: the cursor stays, the cell turns red and says so. A blank
+      // line (the next one the grid offers) is not being filled in.
+      // Every required cell up to this one counts, so one skipped on a
+      // blank line is caught as soon as the line has anything in it.
+      const current = linesRef.current[index];
+      if (current && isFilledLine(current)) {
+        for (let i = 0; i <= field; i++) {
+          if (LINE_REQUIRED[i] && isBlankValue(current[LINE_KEYS[i]])) {
+            event.preventDefault();
+            setCellError({ index, field: i });
+            if (i !== field) focusCell(index, i);
+            return;
+          }
+        }
+      }
+
       if (field < LINE_FIELD_COUNT - 1) {
         // Tab already moves to the next cell on its own, and letting it
         // keeps the browser's focus order authoritative.
@@ -763,6 +800,17 @@ function PurchasesDocumentInner({ record, isNew, id, navigate, queryClient, pref
     },
     [addLine, focusCell, removeLine]
   );
+  // For each line, the earlier line of the same item, or -1.
+  const dupOf = useMemo(() => {
+    const seen = new Map();
+    return lines.map((l, i) => {
+      if (!isItem(l)) return -1;
+      const key = mergeKey(l);
+      if (seen.has(key)) return seen.get(key);
+      seen.set(key, i);
+      return -1;
+    });
+  }, [lines]);
 
   // A live total for feedback while typing. The server recomputes it in
   // SQL and that number is the authority - this one just means the
@@ -844,14 +892,7 @@ function PurchasesDocumentInner({ record, isNew, id, navigate, queryClient, pref
 
     // Blank trailing rows are how the grid invites the next line, not
     // data - they never reach the server.
-    // A typed key (a batch number) is only complete when the operator
-    // saves, so two lines that became the same line while being typed
-    // are folded together here - and the grid shows what was saved.
-    const [filledLines, mergedCount] = mergeDuplicates(lines.filter(isFilledLine));
-    if (mergedCount > 0) {
-      setLines(filledLines);
-      notifications.show({ color: 'blue', message: t('ui.lines_merged', 'Lines of the same item were combined ({count})', { count: mergedCount }) });
-    }
+    const filledLines = lines.filter(isFilledLine);
     const payload = {
       ...header,
       purchase_lines: filledLines.map(cleanLine),
@@ -862,6 +903,7 @@ function PurchasesDocumentInner({ record, isNew, id, navigate, queryClient, pref
         ? await apiPost('/purchases', payload)
         : await apiPut(`/purchases/${id}`, payload);
       queryClient.invalidateQueries({ queryKey: ["purchases"] });
+      if (isNew) runPrintAfter(saved?.id, 'create');
       notifications.show({
         color: 'teal',
         message: isNew
@@ -940,7 +982,7 @@ function PurchasesDocumentInner({ record, isNew, id, navigate, queryClient, pref
         w="fit-content"
         leftSection={<IconArrowBackUp size={15} />}
       >
-        Purchases
+        {t("purchases", "Purchases")}
       </Button>
 
       <PageHeader
@@ -1007,6 +1049,7 @@ function PurchasesDocumentInner({ record, isNew, id, navigate, queryClient, pref
             <TransitionBar
               table={"purchases"}
               recordId={id}
+              onMoved={(to) => runPrintAfter(id, to)}
               transitions={TRANSITIONS}
               current={String(header.status)}
               primary={STEPS[STEPS.indexOf(String(header.status)) + 1]}
@@ -1176,18 +1219,18 @@ function PurchasesDocumentInner({ record, isNew, id, navigate, queryClient, pref
             less than its minimum: below the sum the grid scrolls sideways
             instead of squeezing the name away, with the item pinned. */}
         <Table.ScrollContainer minWidth={phone ? 0 : 1262} maxHeight={phone ? undefined : 'min(58vh, 620px)'} type="native">
-          <Table {...styleTokens.table} layout={phone ? undefined : 'fixed'} stickyHeader className="line-grid stack-table">
+          <Table {...styleTokens.table} layout={phone ? undefined : 'fixed'} stickyHeader className="line-grid stack-table" onFocus={(e) => keepCellInView(e.target)}>
             <Table.Thead>
               <Table.Tr>
-                <Table.Th data-pin title={t("purchase_lines.product", "Product")}>{t("purchase_lines.product.short", t("purchase_lines.product", "Product"))}</Table.Th>
-                <Table.Th w={130} title={t("purchase_lines.batch_no", "Batch No")}>{t("purchase_lines.batch_no.short", t("purchase_lines.batch_no", "Batch No"))}</Table.Th>
-                <Table.Th w={156} title={t("purchase_lines.expiry_date", "Expiry Date")}>{t("purchase_lines.expiry_date.short", t("purchase_lines.expiry_date", "Expiry Date"))}</Table.Th>
+                <Table.Th data-pin title={t("purchase_lines.product", "Product")}>{t("purchase_lines.product.short", t("purchase_lines.product", "Product"))}<span className="req-mark" aria-hidden="true">*</span></Table.Th>
                 <Table.Th w={80} ta="end" title={t("purchase_lines.cartons", "Cartons")}>{t("purchase_lines.cartons.short", t("purchase_lines.cartons", "Cartons"))}</Table.Th>
                 <Table.Th w={80} ta="end" title={t("purchase_lines.loose_units", "Loose Units")}>{t("purchase_lines.loose_units.short", t("purchase_lines.loose_units", "Loose Units"))}</Table.Th>
                 <Table.Th w={80} ta="end" title={t("purchase_lines.bonus_units", "Bonus Units")}>{t("purchase_lines.bonus_units.short", t("purchase_lines.bonus_units", "Bonus Units"))}</Table.Th>
-                <Table.Th w={100} ta="end" title={t("purchase_lines.cost_price", "Cost Price")}>{t("purchase_lines.cost_price.short", t("purchase_lines.cost_price", "Cost Price"))}</Table.Th>
+                <Table.Th w={100} ta="end" title={t("purchase_lines.cost_price", "Cost Price")}>{t("purchase_lines.cost_price.short", t("purchase_lines.cost_price", "Cost Price"))}<span className="req-mark" aria-hidden="true">*</span></Table.Th>
                 <Table.Th w={100} ta="end" title={t("purchase_lines.discount_percent", "Discount Percent")}>{t("purchase_lines.discount_percent.short", t("purchase_lines.discount_percent", "Discount Percent"))}</Table.Th>
                 <Table.Th w={100} ta="end" title={t("purchase_lines.trade_price", "Trade Price")}>{t("purchase_lines.trade_price.short", t("purchase_lines.trade_price", "Trade Price"))}</Table.Th>
+                <Table.Th w={130} title={t("purchase_lines.batch_no", "Batch No")}>{t("purchase_lines.batch_no.short", t("purchase_lines.batch_no", "Batch No"))}</Table.Th>
+                <Table.Th w={156} title={t("purchase_lines.expiry_date", "Expiry Date")}>{t("purchase_lines.expiry_date.short", t("purchase_lines.expiry_date", "Expiry Date"))}</Table.Th>
                 <Table.Th ta="end" w={112}>{t('ui.amount', 'Amount')}</Table.Th>
                 <Table.Th w={44} />
               </Table.Tr>
@@ -1202,6 +1245,9 @@ function PurchasesDocumentInner({ record, isNew, id, navigate, queryClient, pref
                   removeLine={removeLine}
                   onKeyDown={handleLineKeyDown}
                   registerRow={registerRow}
+                  bad={cellError && cellError.index === index ? cellError.field : -1}
+                  dupOf={dupOf[index]}
+                  mergeInto={mergeInto}
                 />
               ))}
             </Table.Tbody>
@@ -1338,7 +1384,7 @@ function PurchasesDocumentInner({ record, isNew, id, navigate, queryClient, pref
             )}
             {locked ? (
               <Text size="sm" c="dimmed">
-                {t('ui.record_locked', 'This is {state}; it can no longer be changed.', { state: String(header.status).replace(/_/g, ' ') })}
+                {t('ui.record_locked', 'This is {state}; it can no longer be changed.', { state: t(`purchases.status.${header.status}`, String(header.status).replace(/_/g, ' ')) })}
               </Text>
             ) : (
               <Button size={phone ? 'sm' : undefined} variant={saveAnd ? 'light' : 'filled'} onClick={() => handleSave()} loading={saving} leftSection={<IconDeviceFloppy size={16} />}>
@@ -1388,6 +1434,33 @@ function PurchasesDocumentInner({ record, isNew, id, navigate, queryClient, pref
                 </Menu.Dropdown>
               </Menu>
             )}
+            {/* Printing by itself when the Purchase is done, and which
+                sheets: ticked here, remembered on this device. */}
+            <Menu position="top-start" closeOnItemClick={false} withinPortal>
+              <Menu.Target>
+                <Button
+                  size={phone ? 'sm' : undefined}
+                  variant={printAfter?.length ? 'light' : 'subtle'}
+                  color={printAfter?.length ? undefined : 'gray'}
+                  leftSection={<IconPrinter size={16} />}
+                  aria-label={printAfterLabel}
+                >
+                  {printAfter?.length ? (phone ? '✓' : `${printAfterLabel} ✓`) : phone ? '—' : t('ui.print_after_off', 'No automatic print')}
+                </Button>
+              </Menu.Target>
+              <Menu.Dropdown>
+                <Menu.Label>{printAfterLabel}</Menu.Label>
+                {PRINT_SHEETS.map((s) => (
+                  <Menu.Item
+                    key={s.view}
+                    onClick={() => togglePrintAfter(s.view)}
+                    leftSection={<Checkbox size="xs" readOnly tabIndex={-1} checked={(printAfter ?? []).includes(s.view)} />}
+                  >
+                    {t(s.titleKey, s.title)}
+                  </Menu.Item>
+                ))}
+              </Menu.Dropdown>
+            </Menu>
           </Group>
 
           {!isNew && canDelete && !locked && (
@@ -1435,11 +1508,14 @@ function PurchasesDocumentInner({ record, isNew, id, navigate, queryClient, pref
 // smooth, not fast" this grid is meant to be. It holds only because
 // every callback it takes is a stable useCallback and every line carries
 // a stable _key.
-const LineRow = memo(function LineRow({ line, index, setLine, removeLine, onKeyDown, registerRow }) {
+const LineRow = memo(function LineRow({ line, index, setLine, removeLine, onKeyDown, registerRow, bad, dupOf, mergeInto }) {
   const t = useT();
+  // The refused required cell, while it is still empty.
+  const need = (i) => bad === i && isBlankValue(line[LINE_KEYS[i]]);
   return (
+    <>
     <Table.Tr ref={(node) => registerRow(index, node)}>
-      <Table.Td data-cell={0} data-wide data-pin data-label={t("purchase_lines.product", "Product")}>
+      <Table.Td data-cell={0} data-wide data-pin data-invalid={need(0) || undefined} data-label={t("purchase_lines.product", "Product")}>
         <RelationSelect
           table="products"
           labelKey="name"
@@ -1448,94 +1524,104 @@ const LineRow = memo(function LineRow({ line, index, setLine, removeLine, onKeyD
           onKeyDown={(e) => onKeyDown(e, index, 0)}
           compact
         />
+        {need(0) && (
+          <Text size="xs" c="red" className="cell-hint">
+            {t('ui.cell_required', 'Fill this in first')}
+          </Text>
+        )}
       </Table.Td>
-      <Table.Td data-cell={1} data-label={t("purchase_lines.batch_no", "Batch No")}>
-        <TextInput
-          value={line.batch_no ?? ''}
-          onChange={(e) => setLine(index, { batch_no: e.currentTarget.value })}
-          onKeyDown={(e) => onKeyDown(e, index, 1)}
-          size="xs"
-        />
-      </Table.Td>
-      <Table.Td data-cell={2} data-label={t("purchase_lines.expiry_date", "Expiry Date")}>
-        <DateField
-          value={line.expiry_date}
-          onChange={(v) => setLine(index, { expiry_date: v })}
-          onKeyDown={(e) => onKeyDown(e, index, 2)}
-          size="xs"
-        />
-      </Table.Td>
-      <Table.Td data-cell={3} data-label={t("purchase_lines.cartons", "Cartons")}>
+      <Table.Td data-cell={1} data-label={t("purchase_lines.cartons", "Cartons")}>
         <NumberInput
           allowDecimal={false}
           value={line.cartons}
           onChange={(v) => setLine(index, { cartons: v })}
+          onKeyDown={(e) => onKeyDown(e, index, 1)}
+          size="xs"
+          ta="end"
+          hideControls
+        />
+      </Table.Td>
+      <Table.Td data-cell={2} data-label={t("purchase_lines.loose_units", "Loose Units")}>
+        <NumberInput
+          allowDecimal={false}
+          value={line.loose_units}
+          onChange={(v) => setLine(index, { loose_units: v })}
+          onKeyDown={(e) => onKeyDown(e, index, 2)}
+          size="xs"
+          ta="end"
+          hideControls
+        />
+      </Table.Td>
+      <Table.Td data-cell={3} data-label={t("purchase_lines.bonus_units", "Bonus Units")}>
+        <NumberInput
+          allowDecimal={false}
+          min={ 0 }
+          value={line.bonus_units}
+          onChange={(v) => setLine(index, { bonus_units: v })}
           onKeyDown={(e) => onKeyDown(e, index, 3)}
           size="xs"
           ta="end"
           hideControls
         />
       </Table.Td>
-      <Table.Td data-cell={4} data-label={t("purchase_lines.loose_units", "Loose Units")}>
-        <NumberInput
-          allowDecimal={false}
-          value={line.loose_units}
-          onChange={(v) => setLine(index, { loose_units: v })}
-          onKeyDown={(e) => onKeyDown(e, index, 4)}
-          size="xs"
-          ta="end"
-          hideControls
-        />
-      </Table.Td>
-      <Table.Td data-cell={5} data-label={t("purchase_lines.bonus_units", "Bonus Units")}>
-        <NumberInput
-          allowDecimal={false}
-          min={ 0 }
-          value={line.bonus_units}
-          onChange={(v) => setLine(index, { bonus_units: v })}
-          onKeyDown={(e) => onKeyDown(e, index, 5)}
-          size="xs"
-          ta="end"
-          hideControls
-        />
-      </Table.Td>
-      <Table.Td data-cell={6} data-label={t("purchase_lines.cost_price", "Cost Price")}>
+      <Table.Td data-cell={4} data-invalid={need(4) || undefined} data-label={t("purchase_lines.cost_price", "Cost Price")}>
         <NumberInput
           decimalScale={2}
           fixedDecimalScale
           min={ 0 }
           value={line.cost_price}
           onChange={(v) => setLine(index, { cost_price: v })}
-          onKeyDown={(e) => onKeyDown(e, index, 6)}
+          onKeyDown={(e) => onKeyDown(e, index, 4)}
           size="xs"
           ta="end"
           hideControls
         />
+        {need(4) && (
+          <Text size="xs" c="red" className="cell-hint">
+            {t('ui.cell_required', 'Fill this in first')}
+          </Text>
+        )}
       </Table.Td>
-      <Table.Td data-cell={7} data-label={t("purchase_lines.discount_percent", "Discount Percent")}>
+      <Table.Td data-cell={5} data-label={t("purchase_lines.discount_percent", "Discount Percent")}>
         <NumberInput
           decimalScale={2}
           fixedDecimalScale
           min={ 0 }
           value={line.discount_percent}
           onChange={(v) => setLine(index, { discount_percent: v })}
-          onKeyDown={(e) => onKeyDown(e, index, 7)}
+          onKeyDown={(e) => onKeyDown(e, index, 5)}
           size="xs"
           ta="end"
           hideControls
         />
       </Table.Td>
-      <Table.Td data-cell={8} data-label={t("purchase_lines.trade_price", "Trade Price")}>
+      <Table.Td data-cell={6} data-label={t("purchase_lines.trade_price", "Trade Price")}>
         <NumberInput
           decimalScale={2}
           fixedDecimalScale
           min={ 0 }
           value={line.trade_price}
           onChange={(v) => setLine(index, { trade_price: v })}
-          onKeyDown={(e) => onKeyDown(e, index, 8)}
+          onKeyDown={(e) => onKeyDown(e, index, 6)}
           size="xs"
           ta="end"
           hideControls
+        />
+      </Table.Td>
+      <Table.Td data-cell={7} data-label={t("purchase_lines.batch_no", "Batch No")}>
+        <TextInput
+          value={line.batch_no ?? ''}
+          onChange={(e) => setLine(index, { batch_no: e.currentTarget.value })}
+          onKeyDown={(e) => onKeyDown(e, index, 7)}
+          size="xs"
+        />
+      </Table.Td>
+      <Table.Td data-cell={8} data-label={t("purchase_lines.expiry_date", "Expiry Date")}>
+        <DateField
+          value={line.expiry_date}
+          onChange={(v) => setLine(index, { expiry_date: v })}
+          onKeyDown={(e) => onKeyDown(e, index, 8)}
+          size="xs"
         />
       </Table.Td>
       <Table.Td className="numeric-cell" data-label={t('ui.amount', 'Amount')}>
@@ -1552,8 +1638,54 @@ const LineRow = memo(function LineRow({ line, index, setLine, removeLine, onKeyD
         </ActionIcon>
       </Table.Td>
     </Table.Tr>
+    {dupOf >= 0 && (
+      <Table.Tr className="dup-note">
+        <Table.Td colSpan={ 11 }>
+          <Group gap="xs" wrap="nowrap">
+            <IconAlertTriangle size={14} color="var(--mantine-color-yellow-7)" />
+            <Text size="xs">{t('ui.line_duplicate', 'Already on line {n}', { n: dupOf + 1 })}</Text>
+            <Button size="compact-xs" variant="light" color="yellow" onClick={() => mergeInto(index, dupOf)}>
+              {t('ui.line_add_to', 'Add to line {n} instead', { n: dupOf + 1 })}
+            </Button>
+          </Group>
+        </Table.Td>
+      </Table.Tr>
+    )}
+    </>
   );
 });
+
+// Tab moves the focus; this keeps the focused cell in sight when the grid
+// scrolls sideways. The first cell of a line takes the grid back to its
+// start - a browser does not, when that cell is the pinned one - and a
+// cell that would sit under the pinned column is brought out from it.
+function keepCellInView(el) {
+  const td = el?.closest?.('td[data-cell]');
+  if (!td) return;
+  let box = td.closest('table')?.parentElement;
+  while (box && box !== document.body) {
+    const style = getComputedStyle(box);
+    if (/(auto|scroll)/.test(style.overflowX) && box.scrollWidth > box.clientWidth) break;
+    box = box.parentElement;
+  }
+  if (!box || box === document.body) return;
+  if (td.dataset.cell === '0' || td.hasAttribute('data-pin')) {
+    box.scrollLeft = 0;
+    return;
+  }
+  const rtl = getComputedStyle(box).direction === 'rtl';
+  const pin = td.parentElement?.querySelector('[data-pin]');
+  const pinW = pin && pin !== td ? pin.getBoundingClientRect().width : 0;
+  const b = box.getBoundingClientRect();
+  const c = td.getBoundingClientRect();
+  if (!rtl) {
+    if (c.left < b.left + pinW) box.scrollLeft -= b.left + pinW - c.left;
+    else if (c.right > b.right) box.scrollLeft += c.right - b.right;
+  } else {
+    if (c.right > b.right - pinW) box.scrollLeft += c.right - (b.right - pinW);
+    else if (c.left < b.left) box.scrollLeft -= b.left - c.left;
+  }
+}
 
 // A line counts as filled once any field has been touched. An untouched
 // trailing row is the grid inviting the next line, not data.
@@ -1611,14 +1743,36 @@ function applyAutoFill(line, relationKey, value, row) {
   return patch;
 }
 
-function RelationSelect({ table, labelKey, label, required, value, onChange, onKeyDown, compact, defaultFlag, fillDefault }) {
+function RelationSelect({ table, labelKey, label, required, value, onChange, onKeyDown, compact, defaultFlag, fillDefault, only = '', info }) {
   const t = useT();
   const { user } = useAuth();
+  // `only` narrows the picker to the rows a relation's only: selects -
+  // the delivery workers among the employees - through the target's own
+  // declared filters; the unnarrowed list keeps its cache key.
   const { data, isLoading } = useQuery({
-    queryKey: [table, 'options'],
-    queryFn: () => apiGet(`/${table}?per_page=${OPTION_LIMIT}`),
+    queryKey: only ? [table, 'options', only] : [table, 'options'],
+    queryFn: () => apiGet(`/${table}?per_page=${OPTION_LIMIT}${only}`),
   });
   const rows = data?.data ?? [];
+  // What the picked row says about itself under the picker: a customer's
+  // balance, the moment the customer is chosen.
+  const picked = info && value != null ? rows.find((r) => String(r.id) === String(value)) : null;
+  const infoLine = picked
+    ? info
+        .map((c) => `${t(c.labelKey, c.label)}: ${formatValue(picked[c.key], c.kind)}`)
+        .join(' · ')
+    : null;
+  const withInfo = (node) =>
+    infoLine ? (
+      <Stack gap={2} style={{ alignSelf: 'start' }}>
+        {node}
+        <Text size="xs" c="dimmed" className="pick-info">
+          {infoLine}
+        </Text>
+      </Stack>
+    ) : (
+      node
+    );
   // A new record starts from the table's default row - the usual cash
   // box, the walk-in customer - once, and only into an empty picker.
   const defaulted = useRef(false);
@@ -1674,8 +1828,8 @@ function RelationSelect({ table, labelKey, label, required, value, onChange, onK
   // invoice with two lookups. So in the grid it is `keyboardSkip`:
   // visible, clickable, and out of the tab order entirely. The keyboard
   // path is unchanged; the mouse gained a way out of a dead end.
-  if (!canManage(table, user?.permissions)) return picker;
-  return (
+  if (!canManage(table, user?.permissions)) return withInfo(picker);
+  return withInfo(
     <Group gap={4} align={compact ? 'center' : 'flex-end'} wrap="nowrap" style={{ alignSelf: 'start' }}>
       {picker}
       <ManageButton

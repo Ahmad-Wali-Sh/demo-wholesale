@@ -24,7 +24,7 @@ const { levelFor } = require('../permissions.js');
 
 const router = express.Router();
 
-const SELECT_COLUMNS = ["id", "account_code", "account_no", "active", "bank_name", "currency", "kind", "name", "company_id", "created_at", "updated_at"];
+const SELECT_COLUMNS = ["id", "account_code", "account_no", "active", "bank_name", "currency", "kind", "name", "company_id", "created_at", "updated_at", "COALESCE((SELECT SUM(((cash_book.cash_in - cash_book.cash_out))) FROM cash_book WHERE cash_book.cash_account_id = cash_accounts.id), 0) AS balance"];
 const WRITABLE_COLUMNS = ["account_code", "account_no", "active", "bank_name", "currency", "kind", "name"];
 
 // Optional text an untouched input sent as "" is stored as NULL: "" is a
@@ -45,7 +45,7 @@ const COMPANY_COLUMNS = ["company_id"];
 // Every name a row in the list response can be keyed by: real columns,
 // computed aliases, and joined <relation>_label columns alike. This is
 // the only set ?sort= is allowed to name.
-const SORTABLE_KEYS = new Set(["id", "account_code", "account_no", "active", "bank_name", "currency", "kind", "name", "company_id", "created_at", "updated_at"]);
+const SORTABLE_KEYS = new Set(["id", "account_code", "account_no", "active", "bank_name", "currency", "kind", "name", "company_id", "created_at", "updated_at", "balance"]);
 const SEARCH_COLUMNS = ["name", "bank_name", "account_no"];
 const DEFAULT_SORT = "name";
 const DEFAULT_DIR = "asc";
@@ -203,6 +203,7 @@ const EXPORT_COLUMNS = [
   { key: "name", label: "Name", kind: "string" },
   { key: "kind", label: "Kind", kind: "enum" },
   { key: "currency", label: "Currency", kind: "enum" },
+  { key: "balance", label: "Balance", kind: "decimal" },
   { key: "account_code", label: "Account Code", kind: "account" },
   { key: "bank_name", label: "Bank Name", kind: "string" },
   { key: "account_no", label: "Account No", kind: "string" },
@@ -255,6 +256,50 @@ async function handleExport(req, res, format) {
 router.get('/export.csv', (req, res, next) => handleExport(req, res, 'csv').catch(next));
 router.get('/export.xlsx', (req, res, next) => handleExport(req, res, 'xlsx').catch(next));
 
+// GET /cash_accounts/summary - what the filtered rows add up to.
+//
+// It takes the list route's own parameters and compiles them through the
+// same buildListQuery, so the block under the list sums exactly the rows
+// the list selects - every page of them, not the one on screen - and a
+// role that sees only its own rows sees only their totals. Sort and paging
+// are ignored: a total does not depend on either.
+const SUMMARY_TOTALS = 'COUNT(*) AS count, COALESCE(SUM(balance), 0) AS balance';
+const SUMMARY_BY = [
+];
+
+// PostgreSQL returns COUNT and SUM as strings (bigint and numeric do not
+// fit a JavaScript number losslessly); SQLite returns numbers. The page
+// wants numbers either way.
+function summaryFigures(row) {
+  const out = {};
+  for (const [k, v] of Object.entries(row ?? {})) out[k] = v === null || v === undefined ? 0 : Number(v);
+  return out;
+}
+
+router.get('/summary', async (req, res) => {
+  const level = permissionLevel('read', req.user.role);
+  if (level === 'false') return res.status(403).json({ error: 'forbidden' });
+  let query;
+  try {
+    query = buildListQuery(req, level);
+  } catch (err) {
+    if (err instanceof BadRequest) return res.status(400).json({ error: err.message });
+    throw err;
+  }
+
+  const totals = summaryFigures(await db.get(`SELECT ${SUMMARY_TOTALS} ${query.from}`, query.params));
+  const groups = {};
+  for (const by of SUMMARY_BY) {
+    // Busiest first: the cash box most entries went through is the line
+    // somebody is looking for.
+    const rows = await db.all(
+      `SELECT ${by.group} AS key, MAX(${by.label}) AS label, ${SUMMARY_TOTALS} ${query.from} GROUP BY ${by.group} ORDER BY COUNT(*) DESC, ${by.group}`,
+      query.params,
+    );
+    groups[by.key] = rows.map(({ key, label, ...figures }) => ({ key, label, ...summaryFigures(figures) }));
+  }
+  res.json({ totals, groups });
+});
 
 router.get('/:id', async (req, res) => {
   const level = permissionLevel('read', req.user.role);
@@ -407,6 +452,20 @@ router.delete('/:id', async (req, res) => {
     res.status(409).json({ error: dbErrorMessage(err, 'delete') });
 
   }
+});
+
+const bookEntriesColumns = ["id", "cash_in", "cash_out", "description", "doc_no", "doc_type", "entry_date", "company_id", "cash_account_id", "created_at", "updated_at", "(cash_book.cash_in - cash_book.cash_out) AS net_amount", "(SELECT cash_accounts.name FROM cash_accounts WHERE cash_accounts.id = cash_book.cash_account_id) AS cash_account_label"];
+
+// A document's lines are never paginated: you always need all of them.
+router.get('/:id/book_entries', async (req, res) => {
+  // Gated by the parent table's own read permission: this endpoint only
+  // ever lists a specific parent's children, so "can this role read
+  // this parent" is the relevant check, not the child table's own rules.
+  if (permissionLevel('read', req.user.role) === 'false') {
+    return res.status(403).json({ error: 'forbidden' });
+  }
+  const rows = await db.all(`SELECT ${bookEntriesColumns.join(', ')} FROM cash_book WHERE cash_account_id = ? ORDER BY id`, [req.params.id]);
+  res.json(rows);
 });
 
 // @generated:end

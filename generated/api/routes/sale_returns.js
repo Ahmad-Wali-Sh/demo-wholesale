@@ -177,7 +177,7 @@ const SALE_RETURN_LINES_WRITABLE = ["cost_price", "line_reason", "restock", "tra
 // Written from the document, never from the body.
 const SALE_RETURN_LINES_COMPANY = ["company_id"];
 const SALE_RETURN_LINES_CONVERTED = ["trade_price_base"];
-const SALE_RETURN_LINES_SELECT = ["id", "cost_price", "line_reason", "restock", "trade_price", "trade_price_base", "units", "company_id", "batch_id", "product_id", "sale_return_id", "created_at", "updated_at", "(sale_return_lines.units * sale_return_lines.cost_price) AS line_cost", "(sale_return_lines.units * sale_return_lines.trade_price) AS line_total", "(sale_return_lines.units * sale_return_lines.trade_price_base) AS line_total_base", "(SELECT batches.batch_no FROM batches WHERE batches.id = sale_return_lines.batch_id) AS batch_label", "(SELECT products.name FROM products WHERE products.id = sale_return_lines.product_id) AS product_label", "(SELECT sale_returns.return_no FROM sale_returns WHERE sale_returns.id = sale_return_lines.sale_return_id) AS sale_return_label"];
+const SALE_RETURN_LINES_SELECT = ["id", "cost_price", "line_reason", "restock", "trade_price", "trade_price_base", "units", "company_id", "batch_id", "product_id", "sale_return_id", "created_at", "updated_at", "(sale_return_lines.units * sale_return_lines.cost_price) AS line_cost", "(sale_return_lines.units * sale_return_lines.trade_price) AS line_total", "(sale_return_lines.units * sale_return_lines.trade_price_base) AS line_total_base", "(SELECT (COALESCE(batches.batch_no, '—')) FROM batches WHERE batches.id = sale_return_lines.batch_id) AS batch_label", "(SELECT products.name FROM products WHERE products.id = sale_return_lines.product_id) AS product_label", "(SELECT sale_returns.return_no FROM sale_returns WHERE sale_returns.id = sale_return_lines.sale_return_id) AS sale_return_label"];
 
 // The child's schema defaults. They reach SQLite through each column's
 // own DEFAULT clause either way; what they are needed for HERE is the
@@ -549,6 +549,50 @@ async function handleExport(req, res, format) {
 router.get('/export.csv', (req, res, next) => handleExport(req, res, 'csv').catch(next));
 router.get('/export.xlsx', (req, res, next) => handleExport(req, res, 'xlsx').catch(next));
 
+// GET /sale_returns/summary - what the filtered rows add up to.
+//
+// It takes the list route's own parameters and compiles them through the
+// same buildListQuery, so the block under the list sums exactly the rows
+// the list selects - every page of them, not the one on screen - and a
+// role that sees only its own rows sees only their totals. Sort and paging
+// are ignored: a total does not depend on either.
+const SUMMARY_TOTALS = 'COUNT(*) AS count, COALESCE(SUM(net_total), 0) AS net_total, COALESCE(SUM(net_total_base), 0) AS net_total_base';
+const SUMMARY_BY = [
+];
+
+// PostgreSQL returns COUNT and SUM as strings (bigint and numeric do not
+// fit a JavaScript number losslessly); SQLite returns numbers. The page
+// wants numbers either way.
+function summaryFigures(row) {
+  const out = {};
+  for (const [k, v] of Object.entries(row ?? {})) out[k] = v === null || v === undefined ? 0 : Number(v);
+  return out;
+}
+
+router.get('/summary', async (req, res) => {
+  const level = permissionLevel('read', req.user.role);
+  if (level === 'false') return res.status(403).json({ error: 'forbidden' });
+  let query;
+  try {
+    query = buildListQuery(req, level);
+  } catch (err) {
+    if (err instanceof BadRequest) return res.status(400).json({ error: err.message });
+    throw err;
+  }
+
+  const totals = summaryFigures(await db.get(`SELECT ${SUMMARY_TOTALS} ${query.from}`, query.params));
+  const groups = {};
+  for (const by of SUMMARY_BY) {
+    // Busiest first: the cash box most entries went through is the line
+    // somebody is looking for.
+    const rows = await db.all(
+      `SELECT ${by.group} AS key, MAX(${by.label}) AS label, ${SUMMARY_TOTALS} ${query.from} GROUP BY ${by.group} ORDER BY COUNT(*) DESC, ${by.group}`,
+      query.params,
+    );
+    groups[by.key] = rows.map(({ key, label, ...figures }) => ({ key, label, ...summaryFigures(figures) }));
+  }
+  res.json({ totals, groups });
+});
 
 router.get('/:id', async (req, res) => {
   const level = permissionLevel('read', req.user.role);
@@ -1099,7 +1143,7 @@ router.post('/restore', async (req, res) => {
   res.json({ restored: await txn(), requested: ids.length });
 });
 
-const saleReturnLinesColumns = ["id", "cost_price", "line_reason", "restock", "trade_price", "trade_price_base", "units", "company_id", "batch_id", "product_id", "sale_return_id", "created_at", "updated_at", "(sale_return_lines.units * sale_return_lines.cost_price) AS line_cost", "(sale_return_lines.units * sale_return_lines.trade_price) AS line_total", "(sale_return_lines.units * sale_return_lines.trade_price_base) AS line_total_base", "(SELECT batches.batch_no FROM batches WHERE batches.id = sale_return_lines.batch_id) AS batch_label", "(SELECT products.name FROM products WHERE products.id = sale_return_lines.product_id) AS product_label", "(SELECT sale_returns.return_no FROM sale_returns WHERE sale_returns.id = sale_return_lines.sale_return_id) AS sale_return_label"];
+const saleReturnLinesColumns = ["id", "cost_price", "line_reason", "restock", "trade_price", "trade_price_base", "units", "company_id", "batch_id", "product_id", "sale_return_id", "created_at", "updated_at", "(sale_return_lines.units * sale_return_lines.cost_price) AS line_cost", "(sale_return_lines.units * sale_return_lines.trade_price) AS line_total", "(sale_return_lines.units * sale_return_lines.trade_price_base) AS line_total_base", "(SELECT (COALESCE(batches.batch_no, '—')) FROM batches WHERE batches.id = sale_return_lines.batch_id) AS batch_label", "(SELECT products.name FROM products WHERE products.id = sale_return_lines.product_id) AS product_label", "(SELECT sale_returns.return_no FROM sale_returns WHERE sale_returns.id = sale_return_lines.sale_return_id) AS sale_return_label"];
 
 // A document's lines are never paginated: you always need all of them.
 router.get('/:id/sale_return_lines', async (req, res) => {

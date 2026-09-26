@@ -59,12 +59,6 @@ const DEFAULT_VALUES = {
 // of as a failed request.
 function validate(values, t) {
   const errors = {};
-  if (values.batch_no === '' || values.batch_no === null || values.batch_no === undefined) {
-    errors.batch_no = t('ui.is_required', '{field} is required', { field: t("purchase_lines.batch_no", "Batch No") });
-  }
-  if (values.expiry_date === '' || values.expiry_date === null || values.expiry_date === undefined) {
-    errors.expiry_date = t('ui.is_required', '{field} is required', { field: t("purchase_lines.expiry_date", "Expiry Date") });
-  }
   if (values.cartons !== '' && values.cartons !== null && values.cartons !== undefined) {
     const n = Number(values.cartons);
     if (!Number.isFinite(n)) {
@@ -217,7 +211,8 @@ function PurchaseLinesFormInner({ initial, record, isNew, id, navigate, queryCli
   // empties itself for the next record instead of going back to the list.
   const andNew = useRef(false);
 
-  async function handleSubmit(values) {
+  async function handleSubmit(submitted) {
+    const values = submitted;
     const startNext = andNew.current;
     andNew.current = false;
     setSaving(true);
@@ -287,7 +282,7 @@ function PurchaseLinesFormInner({ initial, record, isNew, id, navigate, queryCli
     record: t("record.purchase_lines", "Purchase Line"),
     id,
   });
-  const heading = isNew ? newHeading : String(record?.batch_no ?? numberedHeading);
+  const heading = isNew ? newHeading : String(record?.id ?? numberedHeading);
 
   return (
     <Stack gap="md">
@@ -336,12 +331,12 @@ function PurchaseLinesFormInner({ initial, record, isNew, id, navigate, queryCli
           <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md" verticalSpacing="md">
             <TextInput
               label={t("purchase_lines.batch_no", "Batch No")}
-              required={ true }
+              required={ false }
               {...form.getInputProps("batch_no")}
             />
             <DateField
               label={t("purchase_lines.expiry_date", "Expiry Date")}
-              required={ true }
+              required={ false }
               value={form.values.expiry_date}
               onChange={(v) => form.setFieldValue("expiry_date", v)}
               error={form.errors.expiry_date}
@@ -504,14 +499,36 @@ function PurchaseLinesFormInner({ initial, record, isNew, id, navigate, queryCli
 
 const OPTION_LIMIT = 200;
 
-function RelationSelect({ table, labelKey, label, required, value, error, onChange, defaultFlag, fillDefault }) {
+function RelationSelect({ table, labelKey, label, required, value, error, onChange, defaultFlag, fillDefault, only = '', info }) {
   const t = useT();
   const { user } = useAuth();
+  // `only` narrows the picker to the rows a relation's only: selects -
+  // the delivery workers among the employees - through the target's own
+  // declared filters; the unnarrowed list keeps its cache key.
   const { data, isLoading } = useQuery({
-    queryKey: [table, 'options'],
-    queryFn: () => apiGet(`/${table}?per_page=${OPTION_LIMIT}`),
+    queryKey: only ? [table, 'options', only] : [table, 'options'],
+    queryFn: () => apiGet(`/${table}?per_page=${OPTION_LIMIT}${only}`),
   });
   const rows = data?.data ?? [];
+  // What the picked row says about itself under the picker: a customer's
+  // balance, the moment the customer is chosen.
+  const picked = info && value != null ? rows.find((r) => String(r.id) === String(value)) : null;
+  const infoLine = picked
+    ? info
+        .map((c) => `${t(c.labelKey, c.label)}: ${formatValue(picked[c.key], c.kind)}`)
+        .join(' · ')
+    : null;
+  const withInfo = (node) =>
+    infoLine ? (
+      <Stack gap={2} style={{ alignSelf: 'start' }}>
+        {node}
+        <Text size="xs" c="dimmed" className="pick-info">
+          {infoLine}
+        </Text>
+      </Stack>
+    ) : (
+      node
+    );
   // A new record starts from the table's default row - the usual cash
   // box, the walk-in customer - once, and only into an empty picker.
   const defaulted = useRef(false);
@@ -534,7 +551,7 @@ function RelationSelect({ table, labelKey, label, required, value, error, onChan
   // exist yet is the commonest reason a form gets abandoned.
   const manageable = canManage(table, user?.permissions);
 
-  return (
+  return withInfo(
     <Group gap={4} align="flex-end" wrap="nowrap" style={{ alignSelf: 'start' }}>
       <LookupSelect
         label={label}

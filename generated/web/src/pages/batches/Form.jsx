@@ -45,6 +45,7 @@ const DEFAULT_VALUES = {
   batch_no: '',
   expiry_date: null,
   quantity: 0,
+  source_line: '',
   cost_price: 0,
   received_on: null,
   note: '',
@@ -56,18 +57,20 @@ const DEFAULT_VALUES = {
 // of as a failed request.
 function validate(values, t) {
   const errors = {};
-  if (values.batch_no === '' || values.batch_no === null || values.batch_no === undefined) {
-    errors.batch_no = t('ui.is_required', '{field} is required', { field: t("batches.batch_no", "Batch No") });
-  }
-  if (values.expiry_date === '' || values.expiry_date === null || values.expiry_date === undefined) {
-    errors.expiry_date = t('ui.is_required', '{field} is required', { field: t("batches.expiry_date", "Expiry Date") });
-  }
   if (values.quantity !== '' && values.quantity !== null && values.quantity !== undefined) {
     const n = Number(values.quantity);
     if (!Number.isFinite(n)) {
       errors.quantity = t('ui.must_be_number', '{field} must be a number', { field: t("batches.quantity", "Quantity") });
     } else if (!Number.isInteger(n)) {
       errors.quantity = t('ui.must_be_whole', '{field} must be a whole number', { field: t("batches.quantity", "Quantity") });
+    }
+  }
+  if (values.source_line !== '' && values.source_line !== null && values.source_line !== undefined) {
+    const n = Number(values.source_line);
+    if (!Number.isFinite(n)) {
+      errors.source_line = t('ui.must_be_number', '{field} must be a number', { field: t("batches.source_line", "Source Line") });
+    } else if (!Number.isInteger(n)) {
+      errors.source_line = t('ui.must_be_whole', '{field} must be a whole number', { field: t("batches.source_line", "Source Line") });
     }
   }
   if (values.cost_price !== '' && values.cost_price !== null && values.cost_price !== undefined) {
@@ -175,7 +178,8 @@ function BatchesFormInner({ initial, record, isNew, id, navigate, queryClient, e
   // empties itself for the next record instead of going back to the list.
   const andNew = useRef(false);
 
-  async function handleSubmit(values) {
+  async function handleSubmit(submitted) {
+    const values = submitted;
     const startNext = andNew.current;
     andNew.current = false;
     setSaving(true);
@@ -245,7 +249,7 @@ function BatchesFormInner({ initial, record, isNew, id, navigate, queryClient, e
     record: t("record.batches", "Batch"),
     id,
   });
-  const heading = isNew ? newHeading : String(record?.batch_no ?? numberedHeading);
+  const heading = isNew ? newHeading : String(record?.lot ?? numberedHeading);
 
   return (
     <Stack gap="md">
@@ -294,12 +298,12 @@ function BatchesFormInner({ initial, record, isNew, id, navigate, queryClient, e
           <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md" verticalSpacing="md">
             <TextInput
               label={t("batches.batch_no", "Batch No")}
-              required={ true }
+              required={ false }
               {...form.getInputProps("batch_no")}
             />
             <DateField
               label={t("batches.expiry_date", "Expiry Date")}
-              required={ true }
+              required={ false }
               value={form.values.expiry_date}
               onChange={(v) => form.setFieldValue("expiry_date", v)}
               error={form.errors.expiry_date}
@@ -309,6 +313,12 @@ function BatchesFormInner({ initial, record, isNew, id, navigate, queryClient, e
               required={ false }
               allowDecimal={false}
               {...form.getInputProps("quantity")}
+            />
+            <NumberInput
+              label={t("batches.source_line", "Source Line")}
+              required={ false }
+              allowDecimal={false}
+              {...form.getInputProps("source_line")}
             />
             <NumberInput
               label={t("batches.cost_price", "Cost Price")}
@@ -435,14 +445,36 @@ function BatchesFormInner({ initial, record, isNew, id, navigate, queryClient, e
 
 const OPTION_LIMIT = 200;
 
-function RelationSelect({ table, labelKey, label, required, value, error, onChange, defaultFlag, fillDefault }) {
+function RelationSelect({ table, labelKey, label, required, value, error, onChange, defaultFlag, fillDefault, only = '', info }) {
   const t = useT();
   const { user } = useAuth();
+  // `only` narrows the picker to the rows a relation's only: selects -
+  // the delivery workers among the employees - through the target's own
+  // declared filters; the unnarrowed list keeps its cache key.
   const { data, isLoading } = useQuery({
-    queryKey: [table, 'options'],
-    queryFn: () => apiGet(`/${table}?per_page=${OPTION_LIMIT}`),
+    queryKey: only ? [table, 'options', only] : [table, 'options'],
+    queryFn: () => apiGet(`/${table}?per_page=${OPTION_LIMIT}${only}`),
   });
   const rows = data?.data ?? [];
+  // What the picked row says about itself under the picker: a customer's
+  // balance, the moment the customer is chosen.
+  const picked = info && value != null ? rows.find((r) => String(r.id) === String(value)) : null;
+  const infoLine = picked
+    ? info
+        .map((c) => `${t(c.labelKey, c.label)}: ${formatValue(picked[c.key], c.kind)}`)
+        .join(' · ')
+    : null;
+  const withInfo = (node) =>
+    infoLine ? (
+      <Stack gap={2} style={{ alignSelf: 'start' }}>
+        {node}
+        <Text size="xs" c="dimmed" className="pick-info">
+          {infoLine}
+        </Text>
+      </Stack>
+    ) : (
+      node
+    );
   // A new record starts from the table's default row - the usual cash
   // box, the walk-in customer - once, and only into an empty picker.
   const defaulted = useRef(false);
@@ -465,7 +497,7 @@ function RelationSelect({ table, labelKey, label, required, value, error, onChan
   // exist yet is the commonest reason a form gets abandoned.
   const manageable = canManage(table, user?.permissions);
 
-  return (
+  return withInfo(
     <Group gap={4} align="flex-end" wrap="nowrap" style={{ alignSelf: 'start' }}>
       <LookupSelect
         label={label}

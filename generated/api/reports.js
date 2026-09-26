@@ -85,7 +85,7 @@ const REPORTS = {
         label: "Batch",
         type: "select",
         optionsTable: "batches",
-        optionsLabelKey: "batch_no",
+        optionsLabelKey: "lot",
       },
       {
         field: "direction",
@@ -568,7 +568,7 @@ const REPORTS = {
         label: "Batch",
         type: "select",
         optionsTable: "batches",
-        optionsLabelKey: "batch_no",
+        optionsLabelKey: "lot",
       },
     ],
     // One literal fragment per declared param, over a column that came
@@ -1160,7 +1160,7 @@ const REPORTS = {
         label: "Batch",
         type: "select",
         optionsTable: "batches",
-        optionsLabelKey: "batch_no",
+        optionsLabelKey: "lot",
       },
     ],
     // One literal fragment per declared param, over a column that came
@@ -1504,7 +1504,7 @@ const REPORTS = {
         label: "Batch",
         type: "select",
         optionsTable: "batches",
-        optionsLabelKey: "batch_no",
+        optionsLabelKey: "lot",
       },
     ],
     // One literal fragment per declared param, over a column that came
@@ -1890,7 +1890,7 @@ const REPORTS = {
         label: "Batch",
         type: "select",
         optionsTable: "batches",
-        optionsLabelKey: "batch_no",
+        optionsLabelKey: "lot",
       },
     ],
     // One literal fragment per declared param, over a column that came
@@ -2705,7 +2705,7 @@ const REPORTS = {
         label: "Batch",
         type: "select",
         optionsTable: "batches",
-        optionsLabelKey: "batch_no",
+        optionsLabelKey: "lot",
       },
     ],
     // One literal fragment per declared param, over a column that came
@@ -2913,7 +2913,7 @@ const REPORTS = {
         label: "Batch",
         type: "select",
         optionsTable: "batches",
-        optionsLabelKey: "batch_no",
+        optionsLabelKey: "lot",
       },
     ],
     // One literal fragment per declared param, over a column that came
@@ -3561,7 +3561,7 @@ const REPORTS = {
         label: "Batch",
         type: "select",
         optionsTable: "batches",
-        optionsLabelKey: "batch_no",
+        optionsLabelKey: "lot",
       },
     ],
     // One literal fragment per declared param, over a column that came
@@ -3936,7 +3936,7 @@ const REPORTS = {
         label: "Batch",
         type: "select",
         optionsTable: "batches",
-        optionsLabelKey: "batch_no",
+        optionsLabelKey: "lot",
       },
       {
         field: "direction",
@@ -4237,7 +4237,7 @@ const REPORTS = {
         label: "Batch",
         type: "select",
         optionsTable: "batches",
-        optionsLabelKey: "batch_no",
+        optionsLabelKey: "lot",
       },
       {
         field: "doc_type",
@@ -4335,7 +4335,7 @@ const REPORTS = {
         label: "Batch",
         type: "select",
         optionsTable: "batches",
-        optionsLabelKey: "batch_no",
+        optionsLabelKey: "lot",
       },
       {
         field: "doc_type",
@@ -4549,7 +4549,7 @@ const REPORTS = {
         label: "Batch",
         type: "select",
         optionsTable: "batches",
-        optionsLabelKey: "batch_no",
+        optionsLabelKey: "lot",
       },
     ],
     // One literal fragment per declared param, over a column that came

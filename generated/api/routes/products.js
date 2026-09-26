@@ -322,6 +322,50 @@ async function handleExport(req, res, format) {
 router.get('/export.csv', (req, res, next) => handleExport(req, res, 'csv').catch(next));
 router.get('/export.xlsx', (req, res, next) => handleExport(req, res, 'xlsx').catch(next));
 
+// GET /products/summary - what the filtered rows add up to.
+//
+// It takes the list route's own parameters and compiles them through the
+// same buildListQuery, so the block under the list sums exactly the rows
+// the list selects - every page of them, not the one on screen - and a
+// role that sees only its own rows sees only their totals. Sort and paging
+// are ignored: a total does not depend on either.
+const SUMMARY_TOTALS = 'COUNT(*) AS count, COALESCE(SUM(stock), 0) AS stock, COALESCE(SUM(stock_value), 0) AS stock_value';
+const SUMMARY_BY = [
+];
+
+// PostgreSQL returns COUNT and SUM as strings (bigint and numeric do not
+// fit a JavaScript number losslessly); SQLite returns numbers. The page
+// wants numbers either way.
+function summaryFigures(row) {
+  const out = {};
+  for (const [k, v] of Object.entries(row ?? {})) out[k] = v === null || v === undefined ? 0 : Number(v);
+  return out;
+}
+
+router.get('/summary', async (req, res) => {
+  const level = permissionLevel('read', req.user.role);
+  if (level === 'false') return res.status(403).json({ error: 'forbidden' });
+  let query;
+  try {
+    query = buildListQuery(req, level);
+  } catch (err) {
+    if (err instanceof BadRequest) return res.status(400).json({ error: err.message });
+    throw err;
+  }
+
+  const totals = summaryFigures(await db.get(`SELECT ${SUMMARY_TOTALS} ${query.from}`, query.params));
+  const groups = {};
+  for (const by of SUMMARY_BY) {
+    // Busiest first: the cash box most entries went through is the line
+    // somebody is looking for.
+    const rows = await db.all(
+      `SELECT ${by.group} AS key, MAX(${by.label}) AS label, ${SUMMARY_TOTALS} ${query.from} GROUP BY ${by.group} ORDER BY COUNT(*) DESC, ${by.group}`,
+      query.params,
+    );
+    groups[by.key] = rows.map(({ key, label, ...figures }) => ({ key, label, ...summaryFigures(figures) }));
+  }
+  res.json({ totals, groups });
+});
 
 router.get('/:id', async (req, res) => {
   const level = permissionLevel('read', req.user.role);
@@ -592,7 +636,7 @@ router.delete('/:id/upload/:column', async (req, res) => {
   res.json(row);
 });
 
-const batchesColumns = ["id", "batch_no", "cost_price", "expiry_date", "note", "quantity", "received_on", "company_id", "product_id", "created_at", "updated_at", "CAST(ROUND(EXTRACT(EPOCH FROM (CAST(batches.expiry_date AS TIMESTAMP) - CAST(to_char(CURRENT_DATE, 'YYYY-MM-DD') AS TIMESTAMP))) / 86400) AS INTEGER) AS days_to_expiry", "(CASE (CAST(batches.expiry_date AS TIMESTAMP) < LOCALTIMESTAMP) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END) AS is_expired", "(batches.quantity * batches.cost_price) AS stock_value", "(SELECT products.name FROM products WHERE products.id = batches.product_id) AS product_label"];
+const batchesColumns = ["id", "batch_no", "cost_price", "expiry_date", "note", "quantity", "received_on", "source_line", "company_id", "product_id", "created_at", "updated_at", "CAST(ROUND(EXTRACT(EPOCH FROM (CAST(batches.expiry_date AS TIMESTAMP) - CAST(to_char(CURRENT_DATE, 'YYYY-MM-DD') AS TIMESTAMP))) / 86400) AS INTEGER) AS days_to_expiry", "(CASE (CAST(batches.expiry_date AS TIMESTAMP) < LOCALTIMESTAMP) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END) AS is_expired", "COALESCE(batches.batch_no, '—') AS lot", "(batches.quantity * batches.cost_price) AS stock_value", "(SELECT products.name FROM products WHERE products.id = batches.product_id) AS product_label"];
 
 // A document's lines are never paginated: you always need all of them.
 router.get('/:id/batches', async (req, res) => {

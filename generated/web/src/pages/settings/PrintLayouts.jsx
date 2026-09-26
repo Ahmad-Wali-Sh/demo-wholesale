@@ -332,7 +332,7 @@ const VIEWS = [
         index: 2,
         labelKey: "ui.print_block_lines",
         label: "Lines",
-        fields: [{ key: "product_label", labelKey: "purchase_lines.product", label: "Product" }, { key: "batch_no", labelKey: "purchase_lines.batch_no", label: "Batch No" }, { key: "units", labelKey: "purchase_lines.units", label: "Units" }, { key: "bonus_units", labelKey: "purchase_lines.bonus_units", label: "Bonus Units" }, { key: "cost_price", labelKey: "purchase_lines.cost_price", label: "Cost Price" }, { key: "discount_percent", labelKey: "purchase_lines.discount_percent", label: "Discount Percent" }, { key: "trade_price", labelKey: "purchase_lines.trade_price", label: "Trade Price" }],
+        fields: [{ key: "product_label", labelKey: "purchase_lines.product", label: "Product" }, { key: "units", labelKey: "purchase_lines.units", label: "Units" }, { key: "bonus_units", labelKey: "purchase_lines.bonus_units", label: "Bonus Units" }, { key: "cost_price", labelKey: "purchase_lines.cost_price", label: "Cost Price" }, { key: "discount_percent", labelKey: "purchase_lines.discount_percent", label: "Discount Percent" }, { key: "trade_price", labelKey: "purchase_lines.trade_price", label: "Trade Price" }],
       },
       {
         index: 3,
@@ -376,7 +376,7 @@ const VIEWS = [
         index: 2,
         labelKey: "ui.print_block_lines",
         label: "Lines",
-        fields: [{ key: "product_label", labelKey: "purchase_lines.product", label: "Product" }, { key: "batch_no", labelKey: "purchase_lines.batch_no", label: "Batch No" }, { key: "expiry_date", labelKey: "purchase_lines.expiry_date", label: "Expiry Date" }, { key: "cartons", labelKey: "purchase_lines.cartons", label: "Cartons" }, { key: "loose_units", labelKey: "purchase_lines.loose_units", label: "Loose Units" }, { key: "units", labelKey: "purchase_lines.units", label: "Units" }, { key: "bonus_units", labelKey: "purchase_lines.bonus_units", label: "Bonus Units" }, { key: "cost_price", labelKey: "purchase_lines.cost_price", label: "Cost Price" }, { key: "discount_percent", labelKey: "purchase_lines.discount_percent", label: "Discount Percent" }],
+        fields: [{ key: "product_label", labelKey: "purchase_lines.product", label: "Product" }, { key: "cartons", labelKey: "purchase_lines.cartons", label: "Cartons" }, { key: "loose_units", labelKey: "purchase_lines.loose_units", label: "Loose Units" }, { key: "units", labelKey: "purchase_lines.units", label: "Units" }, { key: "bonus_units", labelKey: "purchase_lines.bonus_units", label: "Bonus Units" }, { key: "cost_price", labelKey: "purchase_lines.cost_price", label: "Cost Price" }, { key: "discount_percent", labelKey: "purchase_lines.discount_percent", label: "Discount Percent" }, { key: "batch_no", labelKey: "purchase_lines.batch_no", label: "Batch No" }, { key: "expiry_date", labelKey: "purchase_lines.expiry_date", label: "Expiry Date" }],
       },
       {
         index: 3,
@@ -438,7 +438,7 @@ const VIEWS = [
         index: 2,
         labelKey: "ui.print_block_lines",
         label: "Lines",
-        fields: [{ key: "product_label", labelKey: "sale_invoice_lines.product", label: "Product" }, { key: "batch_label", labelKey: "sale_invoice_lines.batch", label: "Batch" }, { key: "units", labelKey: "sale_invoice_lines.units", label: "Units" }, { key: "bonus_units", labelKey: "sale_invoice_lines.bonus_units", label: "Bonus Units" }],
+        fields: [{ key: "product_label", labelKey: "sale_invoice_lines.product", label: "Product" }, { key: "units", labelKey: "sale_invoice_lines.units", label: "Units" }, { key: "bonus_units", labelKey: "sale_invoice_lines.bonus_units", label: "Bonus Units" }],
       },
       {
         index: 3,
@@ -526,7 +526,7 @@ const VIEWS = [
         index: 2,
         labelKey: "ui.print_block_lines",
         label: "Lines",
-        fields: [{ key: "product_label", labelKey: "sale_invoice_lines.product", label: "Product" }, { key: "batch_label", labelKey: "sale_invoice_lines.batch", label: "Batch" }, { key: "units", labelKey: "sale_invoice_lines.units", label: "Units" }, { key: "bonus_units", labelKey: "sale_invoice_lines.bonus_units", label: "Bonus Units" }, { key: "trade_price", labelKey: "sale_invoice_lines.trade_price", label: "Trade Price" }, { key: "discount_percent", labelKey: "sale_invoice_lines.discount_percent", label: "Discount Percent" }],
+        fields: [{ key: "product_label", labelKey: "sale_invoice_lines.product", label: "Product" }, { key: "units", labelKey: "sale_invoice_lines.units", label: "Units" }, { key: "bonus_units", labelKey: "sale_invoice_lines.bonus_units", label: "Bonus Units" }, { key: "trade_price", labelKey: "sale_invoice_lines.trade_price", label: "Trade Price" }, { key: "discount_percent", labelKey: "sale_invoice_lines.discount_percent", label: "Discount Percent" }],
       },
       {
         index: 3,

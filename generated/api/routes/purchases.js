@@ -312,8 +312,8 @@ async function insertLine(parentId, line, postUser, postCompany) {
       // `as:` - the row this step created, kept by id so a later step
       // can point at it. Only the id: the rest of the row is what this
       // step's own `set:` already said.
-      const batch = { id: (await db.run("INSERT INTO batches (batch_no, cost_price, expiry_date, note, product_id, quantity, received_on, company_id) VALUES (CAST(? AS TEXT), CAST(? AS DOUBLE PRECISION), CAST(? AS TEXT), (COALESCE(CAST('From ' AS TEXT), '') || COALESCE(CAST(CAST(? AS TEXT) AS TEXT), '')), CAST(? AS INTEGER), (CAST(? AS INTEGER) + CAST(? AS INTEGER)), CAST(? AS TEXT), ?)", [newRow.batch_no, newRow.cost_price_base, newRow.expiry_date, need(purchase, "purchase_lines", "purchase").purchase_no, newRow.product_id, newRow.units, newRow.bonus_units, need(purchase, "purchase_lines", "purchase").purchase_date, newRow.company_id])).lastInsertRowid };
-      await db.run("INSERT INTO stock_ledger (batch_id, doc_no, doc_type, entry_date, in_qty, memo, out_qty, product_id, rate, company_id) VALUES (CAST(? AS INTEGER), CAST(? AS TEXT), 'purchase', CAST(? AS TEXT), (CAST(? AS INTEGER) + CAST(? AS INTEGER)), (COALESCE(CAST('Batch ' AS TEXT), '') || COALESCE(CAST(CAST(? AS TEXT) AS TEXT), '')), 0, CAST(? AS INTEGER), CAST(? AS DOUBLE PRECISION), ?)", [batch.id, need(purchase, "purchase_lines", "purchase").purchase_no, need(purchase, "purchase_lines", "purchase").purchase_date, newRow.units, newRow.bonus_units, newRow.batch_no, newRow.product_id, newRow.cost_price_base, newRow.company_id]);
+      const batch = { id: (await db.run("INSERT INTO batches (batch_no, cost_price, expiry_date, note, product_id, quantity, received_on, source_line, company_id) VALUES (CAST(? AS TEXT), CAST(? AS DOUBLE PRECISION), CAST(? AS TEXT), (COALESCE(CAST('From ' AS TEXT), '') || COALESCE(CAST(CAST(? AS TEXT) AS TEXT), '')), CAST(? AS INTEGER), (CAST(? AS INTEGER) + CAST(? AS INTEGER)), CAST(? AS TEXT), CAST(? AS INTEGER), ?)", [newRow.batch_no, newRow.cost_price_base, newRow.expiry_date, need(purchase, "purchase_lines", "purchase").purchase_no, newRow.product_id, newRow.units, newRow.bonus_units, need(purchase, "purchase_lines", "purchase").purchase_date, newRow.id, newRow.company_id])).lastInsertRowid };
+      await db.run("INSERT INTO stock_ledger (batch_id, doc_no, doc_type, entry_date, in_qty, memo, out_qty, product_id, rate, company_id) VALUES (CAST(? AS INTEGER), CAST(? AS TEXT), 'purchase', CAST(? AS TEXT), (CAST(? AS INTEGER) + CAST(? AS INTEGER)), (COALESCE(CAST('Purchase ' AS TEXT), '') || COALESCE(CAST(CAST(? AS TEXT) AS TEXT), '')), 0, CAST(? AS INTEGER), CAST(? AS DOUBLE PRECISION), ?)", [batch.id, need(purchase, "purchase_lines", "purchase").purchase_no, need(purchase, "purchase_lines", "purchase").purchase_date, newRow.units, newRow.bonus_units, need(purchase, "purchase_lines", "purchase").purchase_no, newRow.product_id, newRow.cost_price_base, newRow.company_id]);
       await db.run("UPDATE products SET cost_price = (CASE WHEN (((CASE (CAST(? AS DOUBLE PRECISION) > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN CAST(? AS DOUBLE PRECISION) ELSE cost_price END), trade_price = (CASE WHEN (((CASE (CAST(? AS DOUBLE PRECISION) > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN CAST(? AS DOUBLE PRECISION) ELSE trade_price END) WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [newRow.cost_price_base, newRow.cost_price_base, newRow.trade_price, newRow.trade_price, newRow.product_id]);
   return info;
 }
@@ -341,14 +341,14 @@ async function updateLine(oldRow, line, postUser, postCompany) {
   const assignments = fields.map((c) => `${c} = ?`).join(', ');
   const values = fields.map((c) => toSQLite(body[c]));
   await db.run(`UPDATE purchase_lines SET ${assignments} WHERE id = ?`, [...values, oldRow.id]);
-      await db.run("UPDATE batches SET quantity = ((quantity - CAST(? AS INTEGER)) - CAST(? AS INTEGER)) WHERE (((CASE ((((CASE (product_id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (batch_no = CAST(? AS TEXT)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [oldRow.units, oldRow.bonus_units, oldRow.product_id, oldRow.batch_no]);
-      await db.run("UPDATE batches SET quantity = ((quantity + CAST(? AS INTEGER)) + CAST(? AS INTEGER)) WHERE (((CASE ((((CASE (product_id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (batch_no = CAST(? AS TEXT)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [newRow.units, newRow.bonus_units, newRow.product_id, newRow.batch_no]);
+      await db.run("UPDATE batches SET batch_no = CAST(? AS TEXT), expiry_date = CAST(? AS TEXT), product_id = CAST(? AS INTEGER), quantity = ((((quantity - CAST(? AS INTEGER)) - CAST(? AS INTEGER)) + CAST(? AS INTEGER)) + CAST(? AS INTEGER)) WHERE (((CASE (source_line = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [newRow.batch_no, newRow.expiry_date, newRow.product_id, oldRow.units, oldRow.bonus_units, newRow.units, newRow.bonus_units, newRow.id]);
 }
 
 async function deleteLine(oldRow, postUser, postCompany) {
+  const purchase = oldRow?.purchase_id == null ? null : await db.get('SELECT * FROM purchases WHERE id = ?', [oldRow.purchase_id]);
   await db.run(`DELETE FROM purchase_lines WHERE id = ?`, [oldRow.id]);
-      await db.run("UPDATE batches SET quantity = ((quantity - CAST(? AS INTEGER)) - CAST(? AS INTEGER)) WHERE (((CASE ((((CASE (product_id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (batch_no = CAST(? AS TEXT)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [oldRow.units, oldRow.bonus_units, oldRow.product_id, oldRow.batch_no]);
-      await db.run("INSERT INTO stock_ledger (doc_no, doc_type, entry_date, in_qty, memo, out_qty, product_id, rate, company_id) VALUES (CAST(? AS TEXT), 'adjustment', to_char(CURRENT_DATE, 'YYYY-MM-DD'), 0, 'Purchase line removed', (CAST(? AS INTEGER) + CAST(? AS INTEGER)), CAST(? AS INTEGER), CAST(? AS DOUBLE PRECISION), ?)", [oldRow.batch_no, oldRow.units, oldRow.bonus_units, oldRow.product_id, oldRow.cost_price_base, oldRow.company_id]);
+      await db.run("UPDATE batches SET quantity = ((quantity - CAST(? AS INTEGER)) - CAST(? AS INTEGER)) WHERE (((CASE (source_line = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [oldRow.units, oldRow.bonus_units, oldRow.id]);
+      await db.run("INSERT INTO stock_ledger (doc_no, doc_type, entry_date, in_qty, memo, out_qty, product_id, rate, company_id) VALUES (CAST(? AS TEXT), 'adjustment', to_char(CURRENT_DATE, 'YYYY-MM-DD'), 0, 'Purchase line removed', (CAST(? AS INTEGER) + CAST(? AS INTEGER)), CAST(? AS INTEGER), CAST(? AS DOUBLE PRECISION), ?)", [need(purchase, "purchase_lines", "purchase").purchase_no, oldRow.units, oldRow.bonus_units, oldRow.product_id, oldRow.cost_price_base, oldRow.company_id]);
 }
 
 // syncLines reconciles a document's lines with the array the client sent.
@@ -577,6 +577,50 @@ async function handleExport(req, res, format) {
 router.get('/export.csv', (req, res, next) => handleExport(req, res, 'csv').catch(next));
 router.get('/export.xlsx', (req, res, next) => handleExport(req, res, 'xlsx').catch(next));
 
+// GET /purchases/summary - what the filtered rows add up to.
+//
+// It takes the list route's own parameters and compiles them through the
+// same buildListQuery, so the block under the list sums exactly the rows
+// the list selects - every page of them, not the one on screen - and a
+// role that sees only its own rows sees only their totals. Sort and paging
+// are ignored: a total does not depend on either.
+const SUMMARY_TOTALS = 'COUNT(*) AS count, COALESCE(SUM(net_total), 0) AS net_total, COALESCE(SUM(net_total_base), 0) AS net_total_base, COALESCE(SUM(item_count), 0) AS item_count';
+const SUMMARY_BY = [
+];
+
+// PostgreSQL returns COUNT and SUM as strings (bigint and numeric do not
+// fit a JavaScript number losslessly); SQLite returns numbers. The page
+// wants numbers either way.
+function summaryFigures(row) {
+  const out = {};
+  for (const [k, v] of Object.entries(row ?? {})) out[k] = v === null || v === undefined ? 0 : Number(v);
+  return out;
+}
+
+router.get('/summary', async (req, res) => {
+  const level = permissionLevel('read', req.user.role);
+  if (level === 'false') return res.status(403).json({ error: 'forbidden' });
+  let query;
+  try {
+    query = buildListQuery(req, level);
+  } catch (err) {
+    if (err instanceof BadRequest) return res.status(400).json({ error: err.message });
+    throw err;
+  }
+
+  const totals = summaryFigures(await db.get(`SELECT ${SUMMARY_TOTALS} ${query.from}`, query.params));
+  const groups = {};
+  for (const by of SUMMARY_BY) {
+    // Busiest first: the cash box most entries went through is the line
+    // somebody is looking for.
+    const rows = await db.all(
+      `SELECT ${by.group} AS key, MAX(${by.label}) AS label, ${SUMMARY_TOTALS} ${query.from} GROUP BY ${by.group} ORDER BY COUNT(*) DESC, ${by.group}`,
+      query.params,
+    );
+    groups[by.key] = rows.map(({ key, label, ...figures }) => ({ key, label, ...summaryFigures(figures) }));
+  }
+  res.json({ totals, groups });
+});
 
 router.get('/:id', async (req, res) => {
   const level = permissionLevel('read', req.user.role);

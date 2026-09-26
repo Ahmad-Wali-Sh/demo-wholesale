@@ -176,7 +176,8 @@ function ProfitAdjustmentsFormInner({ initial, record, isNew, id, navigate, quer
   // empties itself for the next record instead of going back to the list.
   const andNew = useRef(false);
 
-  async function handleSubmit(values) {
+  async function handleSubmit(submitted) {
+    const values = submitted;
     const startNext = andNew.current;
     andNew.current = false;
     setSaving(true);
@@ -303,14 +304,14 @@ function ProfitAdjustmentsFormInner({ initial, record, isNew, id, navigate, quer
             <Select
               label={t("profit_adjustments.direction", "Direction")}
               required={ true }
-              data={["increase", "decrease"]}
+              data={[{ value: "increase", label: t("profit_adjustments.direction.increase", "increase") }, { value: "decrease", label: t("profit_adjustments.direction.decrease", "decrease") }]}
               allowDeselect={ false }
               {...form.getInputProps("direction")}
             />
             <Select
               label={t("profit_adjustments.reason", "Reason")}
               required={ true }
-              data={["stock_gain", "stock_loss", "expiry_writeoff", "damage", "rounding", "rate_difference", "other"]}
+              data={[{ value: "stock_gain", label: t("profit_adjustments.reason.stock_gain", "stock_gain") }, { value: "stock_loss", label: t("profit_adjustments.reason.stock_loss", "stock_loss") }, { value: "expiry_writeoff", label: t("profit_adjustments.reason.expiry_writeoff", "expiry_writeoff") }, { value: "damage", label: t("profit_adjustments.reason.damage", "damage") }, { value: "rounding", label: t("profit_adjustments.reason.rounding", "rounding") }, { value: "rate_difference", label: t("profit_adjustments.reason.rate_difference", "rate_difference") }, { value: "other", label: t("profit_adjustments.reason.other", "other") }]}
               allowDeselect={ false }
               {...form.getInputProps("reason")}
             />
@@ -440,14 +441,36 @@ function ProfitAdjustmentsFormInner({ initial, record, isNew, id, navigate, quer
 
 const OPTION_LIMIT = 200;
 
-function RelationSelect({ table, labelKey, label, required, value, error, onChange, defaultFlag, fillDefault }) {
+function RelationSelect({ table, labelKey, label, required, value, error, onChange, defaultFlag, fillDefault, only = '', info }) {
   const t = useT();
   const { user } = useAuth();
+  // `only` narrows the picker to the rows a relation's only: selects -
+  // the delivery workers among the employees - through the target's own
+  // declared filters; the unnarrowed list keeps its cache key.
   const { data, isLoading } = useQuery({
-    queryKey: [table, 'options'],
-    queryFn: () => apiGet(`/${table}?per_page=${OPTION_LIMIT}`),
+    queryKey: only ? [table, 'options', only] : [table, 'options'],
+    queryFn: () => apiGet(`/${table}?per_page=${OPTION_LIMIT}${only}`),
   });
   const rows = data?.data ?? [];
+  // What the picked row says about itself under the picker: a customer's
+  // balance, the moment the customer is chosen.
+  const picked = info && value != null ? rows.find((r) => String(r.id) === String(value)) : null;
+  const infoLine = picked
+    ? info
+        .map((c) => `${t(c.labelKey, c.label)}: ${formatValue(picked[c.key], c.kind)}`)
+        .join(' · ')
+    : null;
+  const withInfo = (node) =>
+    infoLine ? (
+      <Stack gap={2} style={{ alignSelf: 'start' }}>
+        {node}
+        <Text size="xs" c="dimmed" className="pick-info">
+          {infoLine}
+        </Text>
+      </Stack>
+    ) : (
+      node
+    );
   // A new record starts from the table's default row - the usual cash
   // box, the walk-in customer - once, and only into an empty picker.
   const defaulted = useRef(false);
@@ -470,7 +493,7 @@ function RelationSelect({ table, labelKey, label, required, value, error, onChan
   // exist yet is the commonest reason a form gets abandoned.
   const manageable = canManage(table, user?.permissions);
 
-  return (
+  return withInfo(
     <Group gap={4} align="flex-end" wrap="nowrap" style={{ alignSelf: 'start' }}>
       <LookupSelect
         label={label}

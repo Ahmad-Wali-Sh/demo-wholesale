@@ -34,7 +34,7 @@ function need(row, table, relation) {
 
 const router = express.Router();
 
-const SELECT_COLUMNS = ["id", "cost_price", "cost_price_base", "line_reason", "units", "company_id", "batch_id", "product_id", "purchase_return_id", "created_at", "updated_at", "(purchase_return_lines.units * purchase_return_lines.cost_price) AS line_total", "(purchase_return_lines.units * purchase_return_lines.cost_price_base) AS line_total_base", "(SELECT batches.batch_no FROM batches WHERE batches.id = purchase_return_lines.batch_id) AS batch_label", "(SELECT products.name FROM products WHERE products.id = purchase_return_lines.product_id) AS product_label", "(SELECT purchase_returns.return_no FROM purchase_returns WHERE purchase_returns.id = purchase_return_lines.purchase_return_id) AS purchase_return_label"];
+const SELECT_COLUMNS = ["id", "cost_price", "cost_price_base", "line_reason", "units", "company_id", "batch_id", "product_id", "purchase_return_id", "created_at", "updated_at", "(purchase_return_lines.units * purchase_return_lines.cost_price) AS line_total", "(purchase_return_lines.units * purchase_return_lines.cost_price_base) AS line_total_base", "(SELECT (COALESCE(batches.batch_no, '—')) FROM batches WHERE batches.id = purchase_return_lines.batch_id) AS batch_label", "(SELECT products.name FROM products WHERE products.id = purchase_return_lines.product_id) AS product_label", "(SELECT purchase_returns.return_no FROM purchase_returns WHERE purchase_returns.id = purchase_return_lines.purchase_return_id) AS purchase_return_label"];
 const WRITABLE_COLUMNS = ["cost_price", "line_reason", "units", "batch_id", "product_id", "purchase_return_id"];
 
 // Optional text an untouched input sent as "" is stored as NULL: "" is a
@@ -299,6 +299,50 @@ async function handleExport(req, res, format) {
 router.get('/export.csv', (req, res, next) => handleExport(req, res, 'csv').catch(next));
 router.get('/export.xlsx', (req, res, next) => handleExport(req, res, 'xlsx').catch(next));
 
+// GET /purchase_return_lines/summary - what the filtered rows add up to.
+//
+// It takes the list route's own parameters and compiles them through the
+// same buildListQuery, so the block under the list sums exactly the rows
+// the list selects - every page of them, not the one on screen - and a
+// role that sees only its own rows sees only their totals. Sort and paging
+// are ignored: a total does not depend on either.
+const SUMMARY_TOTALS = 'COUNT(*) AS count, COALESCE(SUM(units), 0) AS units, COALESCE(SUM(line_total), 0) AS line_total, COALESCE(SUM(line_total_base), 0) AS line_total_base';
+const SUMMARY_BY = [
+];
+
+// PostgreSQL returns COUNT and SUM as strings (bigint and numeric do not
+// fit a JavaScript number losslessly); SQLite returns numbers. The page
+// wants numbers either way.
+function summaryFigures(row) {
+  const out = {};
+  for (const [k, v] of Object.entries(row ?? {})) out[k] = v === null || v === undefined ? 0 : Number(v);
+  return out;
+}
+
+router.get('/summary', async (req, res) => {
+  const level = permissionLevel('read', req.user.role);
+  if (level === 'false') return res.status(403).json({ error: 'forbidden' });
+  let query;
+  try {
+    query = buildListQuery(req, level);
+  } catch (err) {
+    if (err instanceof BadRequest) return res.status(400).json({ error: err.message });
+    throw err;
+  }
+
+  const totals = summaryFigures(await db.get(`SELECT ${SUMMARY_TOTALS} ${query.from}`, query.params));
+  const groups = {};
+  for (const by of SUMMARY_BY) {
+    // Busiest first: the cash box most entries went through is the line
+    // somebody is looking for.
+    const rows = await db.all(
+      `SELECT ${by.group} AS key, MAX(${by.label}) AS label, ${SUMMARY_TOTALS} ${query.from} GROUP BY ${by.group} ORDER BY COUNT(*) DESC, ${by.group}`,
+      query.params,
+    );
+    groups[by.key] = rows.map(({ key, label, ...figures }) => ({ key, label, ...summaryFigures(figures) }));
+  }
+  res.json({ totals, groups });
+});
 
 router.get('/:id', async (req, res) => {
   const level = permissionLevel('read', req.user.role);

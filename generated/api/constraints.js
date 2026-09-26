@@ -164,8 +164,6 @@ const CHECK_MESSAGES_BY_NAME = {
 // Display labels for the constraint kinds SQLite names a column in.
 const FIELD_LABELS = {
   "areas.name": "Name",
-  "batches.batch_no": "Batch No",
-  "batches.expiry_date": "Expiry Date",
   "bookers.name": "Name",
   "bricks.name": "Name",
   "cash_accounts.account_code": "Account Code",
@@ -206,9 +204,7 @@ const FIELD_LABELS = {
   "profit_adjustments.direction": "Direction",
   "profit_adjustments.entry_date": "Entry Date",
   "profit_adjustments.reason": "Reason",
-  "purchase_lines.batch_no": "Batch No",
   "purchase_lines.cost_price": "Cost Price",
-  "purchase_lines.expiry_date": "Expiry Date",
   "purchase_return_lines.cost_price": "Cost Price",
   "purchase_return_lines.units": "Units",
   "purchase_returns.currency": "Currency",

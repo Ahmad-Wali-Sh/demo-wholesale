@@ -14,14 +14,28 @@ import { apiGet } from '../../api/client.js';
 import { useT } from '../../i18n.jsx';
 import { formatValue } from '../../format.js';
 import PrintFrame from '../../components/PrintFrame.jsx';
+import ListSummary from '../../components/ListSummary.jsx';
 import { readFilters, describeFilter } from '../../api/listParams.js';
 
 const PRINT_LIMIT = 2000;
 
+// ui.summary: what the rows the filters select add up to.
+const SUMMARY = {
+  totals: [
+    { key: "units", labelKey: "sale_invoice_lines.units", label: "Units", kind: "int" },
+    { key: "bonus_units", labelKey: "sale_invoice_lines.bonus_units", label: "Bonus Units", kind: "int" },
+    { key: "line_total", labelKey: "sale_invoice_lines.line_total", label: "Line Total", kind: "decimal" },
+    { key: "line_total_base", labelKey: "sale_invoice_lines.line_total_base", label: "Line Total Base", kind: "decimal" },
+  ],
+  by: [
+  ],
+  balance: false,
+  opening: false,
+};
+
 const COLUMNS = [
   { key: "sale_invoice_label", labelKey: "sale_invoice_lines.sale_invoice", label: "Sale Invoice", kind: "string", numeric: false },
   { key: "product_label", labelKey: "sale_invoice_lines.product", label: "Product", kind: "string", numeric: false },
-  { key: "batch_label", labelKey: "sale_invoice_lines.batch", label: "Batch", kind: "string", numeric: false },
   { key: "units", labelKey: "sale_invoice_lines.units", label: "Units", kind: "int", numeric: true },
   { key: "bonus_units", labelKey: "sale_invoice_lines.bonus_units", label: "Bonus Units", kind: "int", numeric: true },
   { key: "trade_price", labelKey: "sale_invoice_lines.trade_price", label: "Trade Price", kind: "decimal", numeric: true },
@@ -29,6 +43,7 @@ const COLUMNS = [
   { key: "line_total", labelKey: "sale_invoice_lines.line_total", label: "Line Total", kind: "decimal", numeric: true },
   { key: "line_total_base", labelKey: "sale_invoice_lines.line_total_base", label: "Line Total Base", kind: "decimal", numeric: true },
   { key: "line_profit", labelKey: "sale_invoice_lines.line_profit", label: "Line Profit", kind: "decimal", numeric: true },
+  { key: "batch_label", labelKey: "sale_invoice_lines.batch", label: "Batch", kind: "string", numeric: false },
 ];
 
 const FILTERS = [
@@ -68,6 +83,14 @@ export default function SaleInvoiceLinesListPrint() {
   const rows = data?.data ?? [];
   const total = data?.total ?? 0;
 
+  // The sheet ends with what it adds up to, over the same filters.
+  const summaryParams = new URLSearchParams(searchParams);
+  for (const k of ['page', 'per_page', 'sort', 'dir', 'columns']) summaryParams.delete(k);
+  const { data: summary, isLoading: summaryLoading } = useQuery({
+    queryKey: ["sale_invoice_lines", 'summary', summaryParams.toString()],
+    queryFn: () => apiGet(`/sale_invoice_lines/summary?${summaryParams.toString()}`),
+  });
+
   // What was filtered, in words. A printed subset that does not say what
   // it excluded is worse than useless - someone will read it as the whole
   // table.
@@ -86,7 +109,7 @@ export default function SaleInvoiceLinesListPrint() {
     <PrintFrame
       title={t("sale_invoice_lines", "Sale Invoice Lines")}
       subtitle={subtitle}
-      ready={!isLoading}
+      ready={!isLoading && !summaryLoading}
       meta={
         <Text size="xs" c="dimmed" mb="sm">
           {total.toLocaleString()} {total === 1 ? 'record' : 'records'}
@@ -116,6 +139,7 @@ export default function SaleInvoiceLinesListPrint() {
           ))}
         </Table.Tbody>
       </Table>
+      <ListSummary spec={SUMMARY} data={summary} print />
     </PrintFrame>
   );
 }

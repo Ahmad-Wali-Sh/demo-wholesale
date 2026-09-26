@@ -181,7 +181,8 @@ function CustomerVoucherLinesFormInner({ initial, record, isNew, id, navigate, q
   // empties itself for the next record instead of going back to the list.
   const andNew = useRef(false);
 
-  async function handleSubmit(values) {
+  async function handleSubmit(submitted) {
+    const values = submitted;
     const startNext = andNew.current;
     andNew.current = false;
     setSaving(true);
@@ -301,7 +302,7 @@ function CustomerVoucherLinesFormInner({ initial, record, isNew, id, navigate, q
             <Select
               label={t("customer_voucher_lines.payment_mode", "Payment Mode")}
               required={ true }
-              data={["cash", "bank_transfer", "hawala", "cheque", "adjustment"]}
+              data={[{ value: "cash", label: t("customer_voucher_lines.payment_mode.cash", "cash") }, { value: "bank_transfer", label: t("customer_voucher_lines.payment_mode.bank_transfer", "bank_transfer") }, { value: "hawala", label: t("customer_voucher_lines.payment_mode.hawala", "hawala") }, { value: "cheque", label: t("customer_voucher_lines.payment_mode.cheque", "cheque") }, { value: "adjustment", label: t("customer_voucher_lines.payment_mode.adjustment", "adjustment") }]}
               allowDeselect={ false }
               {...form.getInputProps("payment_mode")}
             />
@@ -336,7 +337,7 @@ function CustomerVoucherLinesFormInner({ initial, record, isNew, id, navigate, q
             <Select
               label={t("customer_voucher_lines.cheque_status", "Cheque Status")}
               required={ true }
-              data={["not_applicable", "pending", "cleared", "bounced"]}
+              data={[{ value: "not_applicable", label: t("customer_voucher_lines.cheque_status.not_applicable", "not_applicable") }, { value: "pending", label: t("customer_voucher_lines.cheque_status.pending", "pending") }, { value: "cleared", label: t("customer_voucher_lines.cheque_status.cleared", "cleared") }, { value: "bounced", label: t("customer_voucher_lines.cheque_status.bounced", "bounced") }]}
               allowDeselect={ false }
               {...form.getInputProps("cheque_status")}
             />
@@ -468,14 +469,36 @@ function CustomerVoucherLinesFormInner({ initial, record, isNew, id, navigate, q
 
 const OPTION_LIMIT = 200;
 
-function RelationSelect({ table, labelKey, label, required, value, error, onChange, defaultFlag, fillDefault }) {
+function RelationSelect({ table, labelKey, label, required, value, error, onChange, defaultFlag, fillDefault, only = '', info }) {
   const t = useT();
   const { user } = useAuth();
+  // `only` narrows the picker to the rows a relation's only: selects -
+  // the delivery workers among the employees - through the target's own
+  // declared filters; the unnarrowed list keeps its cache key.
   const { data, isLoading } = useQuery({
-    queryKey: [table, 'options'],
-    queryFn: () => apiGet(`/${table}?per_page=${OPTION_LIMIT}`),
+    queryKey: only ? [table, 'options', only] : [table, 'options'],
+    queryFn: () => apiGet(`/${table}?per_page=${OPTION_LIMIT}${only}`),
   });
   const rows = data?.data ?? [];
+  // What the picked row says about itself under the picker: a customer's
+  // balance, the moment the customer is chosen.
+  const picked = info && value != null ? rows.find((r) => String(r.id) === String(value)) : null;
+  const infoLine = picked
+    ? info
+        .map((c) => `${t(c.labelKey, c.label)}: ${formatValue(picked[c.key], c.kind)}`)
+        .join(' · ')
+    : null;
+  const withInfo = (node) =>
+    infoLine ? (
+      <Stack gap={2} style={{ alignSelf: 'start' }}>
+        {node}
+        <Text size="xs" c="dimmed" className="pick-info">
+          {infoLine}
+        </Text>
+      </Stack>
+    ) : (
+      node
+    );
   // A new record starts from the table's default row - the usual cash
   // box, the walk-in customer - once, and only into an empty picker.
   const defaulted = useRef(false);
@@ -498,7 +521,7 @@ function RelationSelect({ table, labelKey, label, required, value, error, onChan
   // exist yet is the commonest reason a form gets abandoned.
   const manageable = canManage(table, user?.permissions);
 
-  return (
+  return withInfo(
     <Group gap={4} align="flex-end" wrap="nowrap" style={{ alignSelf: 'start' }}>
       <LookupSelect
         label={label}

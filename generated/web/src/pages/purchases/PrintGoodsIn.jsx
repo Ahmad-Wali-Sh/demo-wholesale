@@ -49,14 +49,14 @@ const META_1 = [
 
 const LINES_2 = [
   { key: "product_label", labelKey: "purchase_lines.product", label: "Product", kind: "string", numeric: false },
-  { key: "batch_no", labelKey: "purchase_lines.batch_no", label: "Batch No", kind: "string", numeric: false },
-  { key: "expiry_date", labelKey: "purchase_lines.expiry_date", label: "Expiry Date", kind: "date", numeric: false },
   { key: "cartons", labelKey: "purchase_lines.cartons", label: "Cartons", kind: "int", numeric: true },
   { key: "loose_units", labelKey: "purchase_lines.loose_units", label: "Loose Units", kind: "int", numeric: true },
   { key: "units", labelKey: "purchase_lines.units", label: "Units", kind: "int", numeric: true },
   { key: "bonus_units", labelKey: "purchase_lines.bonus_units", label: "Bonus Units", kind: "int", numeric: true },
   { key: "cost_price", labelKey: "purchase_lines.cost_price", label: "Cost Price", kind: "decimal", numeric: true },
   { key: "discount_percent", labelKey: "purchase_lines.discount_percent", label: "Discount Percent", kind: "decimal", numeric: true },
+  { key: "batch_no", labelKey: "purchase_lines.batch_no", label: "Batch No", kind: "string", numeric: false },
+  { key: "expiry_date", labelKey: "purchase_lines.expiry_date", label: "Expiry Date", kind: "date", numeric: false },
 ];
 
 const TOTALS_3 = [
@@ -89,7 +89,7 @@ function printValue(t, value, col) {
   return formatValue(value, col.kind);
 }
 
-export default function PurchasesPrintGoodsIn() {
+export default function PurchasesPrintGoodsIn({ embedded = false, onReady } = {}) {
   const t = useT();
   const { lang } = useLanguage();
   const { id } = useParams();
@@ -124,7 +124,10 @@ export default function PurchasesPrintGoodsIn() {
   const visible = (index, list) => list.filter((f) => !(layout.fields?.[index] ?? []).includes(f.key));
   const paper = PAPERS[layout.paper] ?? PAPERS[DEFAULT_PAPER];
   const landscape = (layout.orientation ?? DEFAULT_ORIENTATION) === 'landscape';
-  const pageCss = `@page { size: ${paper.size}${landscape ? ' landscape' : ''}; margin: 10mm; }`;
+  // Printed with other sheets, this one keeps its own paper through a
+  // named page.
+  const pageName = `sheet_${VIEW_KEY.replace(/\W/g, '_')}`;
+  const pageCss = `@page${embedded ? ` ${pageName}` : ''} { size: ${paper.size}${landscape ? ' landscape' : ''}; margin: 10mm; }`;
   const copies = layout.copies?.length
     ? layout.copies.map((label) => COPIES.find((c) => c.label === label) ?? { key: label, label })
     : COPIES;
@@ -136,6 +139,11 @@ export default function PurchasesPrintGoodsIn() {
   // wait.
   useEffect(() => {
     if (isLoading || preview) return;
+    // One of several sheets printed together: the set opens the dialog.
+    if (embedded) {
+      onReady?.();
+      return;
+    }
     const timer = setTimeout(() => window.print(), 400);
     return () => clearTimeout(timer);
   }, [isLoading, preview]);
@@ -307,7 +315,7 @@ export default function PurchasesPrintGoodsIn() {
   );
 
   return (
-    <>
+    <div style={embedded ? { page: pageName } : undefined}>
       <style>{pageCss}</style>
       {copies.length === 0
         ? sheet(null)
@@ -316,6 +324,6 @@ export default function PurchasesPrintGoodsIn() {
               {sheet(copy)}
             </Box>
           ))}
-    </>
+    </div>
   );
 }

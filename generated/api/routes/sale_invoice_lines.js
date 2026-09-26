@@ -34,7 +34,7 @@ function need(row, table, relation) {
 
 const router = express.Router();
 
-const SELECT_COLUMNS = ["id", "bonus_units", "cost_price", "discount_percent", "trade_price", "trade_price_base", "units", "company_id", "batch_id", "product_id", "sale_invoice_id", "created_at", "updated_at", "(sale_invoice_lines.bonus_units * sale_invoice_lines.trade_price) AS bonus_value", "(sale_invoice_lines.bonus_units * sale_invoice_lines.trade_price_base) AS bonus_value_base", "(CAST(((sale_invoice_lines.units * sale_invoice_lines.trade_price) * sale_invoice_lines.discount_percent) AS DOUBLE PRECISION) / 100) AS discount_amount", "(CAST(((sale_invoice_lines.units * sale_invoice_lines.trade_price_base) * sale_invoice_lines.discount_percent) AS DOUBLE PRECISION) / 100) AS discount_amount_base", "(sale_invoice_lines.units + sale_invoice_lines.bonus_units) AS issued_units", "((sale_invoice_lines.units + sale_invoice_lines.bonus_units) * sale_invoice_lines.cost_price) AS line_cost", "(((sale_invoice_lines.units * sale_invoice_lines.trade_price_base) * (1 - (CAST(sale_invoice_lines.discount_percent AS DOUBLE PRECISION) / 100))) - ((sale_invoice_lines.units + sale_invoice_lines.bonus_units) * sale_invoice_lines.cost_price)) AS line_profit", "((sale_invoice_lines.units * sale_invoice_lines.trade_price) * (1 - (CAST(sale_invoice_lines.discount_percent AS DOUBLE PRECISION) / 100))) AS line_total", "((sale_invoice_lines.units * sale_invoice_lines.trade_price_base) * (1 - (CAST(sale_invoice_lines.discount_percent AS DOUBLE PRECISION) / 100))) AS line_total_base", "(CASE WHEN (((CASE ((sale_invoice_lines.units + sale_invoice_lines.bonus_units) > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN ROUND(CAST((CAST(((sale_invoice_lines.units * sale_invoice_lines.trade_price_base) * (1 - (CAST(sale_invoice_lines.discount_percent AS DOUBLE PRECISION) / 100))) AS DOUBLE PRECISION) / (sale_invoice_lines.units + sale_invoice_lines.bonus_units)) AS NUMERIC), 4) ELSE 0 END) AS net_unit_price_base", "(SELECT batches.batch_no FROM batches WHERE batches.id = sale_invoice_lines.batch_id) AS batch_label", "(SELECT products.name FROM products WHERE products.id = sale_invoice_lines.product_id) AS product_label", "(SELECT sale_invoices.invoice_no FROM sale_invoices WHERE sale_invoices.id = sale_invoice_lines.sale_invoice_id) AS sale_invoice_label"];
+const SELECT_COLUMNS = ["id", "bonus_units", "cost_price", "discount_percent", "trade_price", "trade_price_base", "units", "company_id", "batch_id", "product_id", "sale_invoice_id", "created_at", "updated_at", "(sale_invoice_lines.bonus_units * sale_invoice_lines.trade_price) AS bonus_value", "(sale_invoice_lines.bonus_units * sale_invoice_lines.trade_price_base) AS bonus_value_base", "(CAST(((sale_invoice_lines.units * sale_invoice_lines.trade_price) * sale_invoice_lines.discount_percent) AS DOUBLE PRECISION) / 100) AS discount_amount", "(CAST(((sale_invoice_lines.units * sale_invoice_lines.trade_price_base) * sale_invoice_lines.discount_percent) AS DOUBLE PRECISION) / 100) AS discount_amount_base", "(sale_invoice_lines.units + sale_invoice_lines.bonus_units) AS issued_units", "((sale_invoice_lines.units + sale_invoice_lines.bonus_units) * sale_invoice_lines.cost_price) AS line_cost", "(((sale_invoice_lines.units * sale_invoice_lines.trade_price_base) * (1 - (CAST(sale_invoice_lines.discount_percent AS DOUBLE PRECISION) / 100))) - ((sale_invoice_lines.units + sale_invoice_lines.bonus_units) * sale_invoice_lines.cost_price)) AS line_profit", "((sale_invoice_lines.units * sale_invoice_lines.trade_price) * (1 - (CAST(sale_invoice_lines.discount_percent AS DOUBLE PRECISION) / 100))) AS line_total", "((sale_invoice_lines.units * sale_invoice_lines.trade_price_base) * (1 - (CAST(sale_invoice_lines.discount_percent AS DOUBLE PRECISION) / 100))) AS line_total_base", "(CASE WHEN (((CASE ((sale_invoice_lines.units + sale_invoice_lines.bonus_units) > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN ROUND(CAST((CAST(((sale_invoice_lines.units * sale_invoice_lines.trade_price_base) * (1 - (CAST(sale_invoice_lines.discount_percent AS DOUBLE PRECISION) / 100))) AS DOUBLE PRECISION) / (sale_invoice_lines.units + sale_invoice_lines.bonus_units)) AS NUMERIC), 4) ELSE 0 END) AS net_unit_price_base", "(SELECT (COALESCE(batches.batch_no, '—')) FROM batches WHERE batches.id = sale_invoice_lines.batch_id) AS batch_label", "(SELECT products.name FROM products WHERE products.id = sale_invoice_lines.product_id) AS product_label", "(SELECT sale_invoices.invoice_no FROM sale_invoices WHERE sale_invoices.id = sale_invoice_lines.sale_invoice_id) AS sale_invoice_label"];
 const WRITABLE_COLUMNS = ["bonus_units", "cost_price", "discount_percent", "trade_price", "units", "batch_id", "product_id", "sale_invoice_id"];
 
 // The schema's own defaults, compiled.
@@ -272,7 +272,6 @@ router.get('/', async (req, res) => {
 const EXPORT_COLUMNS = [
   { key: "sale_invoice_label", label: "Sale Invoice", kind: "string" },
   { key: "product_label", label: "Product", kind: "string" },
-  { key: "batch_label", label: "Batch", kind: "string" },
   { key: "units", label: "Units", kind: "int" },
   { key: "bonus_units", label: "Bonus Units", kind: "int" },
   { key: "trade_price", label: "Trade Price", kind: "decimal" },
@@ -280,6 +279,7 @@ const EXPORT_COLUMNS = [
   { key: "line_total", label: "Line Total", kind: "decimal" },
   { key: "line_total_base", label: "Line Total Base", kind: "decimal" },
   { key: "line_profit", label: "Line Profit", kind: "decimal" },
+  { key: "batch_label", label: "Batch", kind: "string" },
 ];
 
 function chooseExportColumns(requested) {
@@ -328,6 +328,50 @@ async function handleExport(req, res, format) {
 router.get('/export.csv', (req, res, next) => handleExport(req, res, 'csv').catch(next));
 router.get('/export.xlsx', (req, res, next) => handleExport(req, res, 'xlsx').catch(next));
 
+// GET /sale_invoice_lines/summary - what the filtered rows add up to.
+//
+// It takes the list route's own parameters and compiles them through the
+// same buildListQuery, so the block under the list sums exactly the rows
+// the list selects - every page of them, not the one on screen - and a
+// role that sees only its own rows sees only their totals. Sort and paging
+// are ignored: a total does not depend on either.
+const SUMMARY_TOTALS = 'COUNT(*) AS count, COALESCE(SUM(units), 0) AS units, COALESCE(SUM(bonus_units), 0) AS bonus_units, COALESCE(SUM(line_total), 0) AS line_total, COALESCE(SUM(line_total_base), 0) AS line_total_base';
+const SUMMARY_BY = [
+];
+
+// PostgreSQL returns COUNT and SUM as strings (bigint and numeric do not
+// fit a JavaScript number losslessly); SQLite returns numbers. The page
+// wants numbers either way.
+function summaryFigures(row) {
+  const out = {};
+  for (const [k, v] of Object.entries(row ?? {})) out[k] = v === null || v === undefined ? 0 : Number(v);
+  return out;
+}
+
+router.get('/summary', async (req, res) => {
+  const level = permissionLevel('read', req.user.role);
+  if (level === 'false') return res.status(403).json({ error: 'forbidden' });
+  let query;
+  try {
+    query = buildListQuery(req, level);
+  } catch (err) {
+    if (err instanceof BadRequest) return res.status(400).json({ error: err.message });
+    throw err;
+  }
+
+  const totals = summaryFigures(await db.get(`SELECT ${SUMMARY_TOTALS} ${query.from}`, query.params));
+  const groups = {};
+  for (const by of SUMMARY_BY) {
+    // Busiest first: the cash box most entries went through is the line
+    // somebody is looking for.
+    const rows = await db.all(
+      `SELECT ${by.group} AS key, MAX(${by.label}) AS label, ${SUMMARY_TOTALS} ${query.from} GROUP BY ${by.group} ORDER BY COUNT(*) DESC, ${by.group}`,
+      query.params,
+    );
+    groups[by.key] = rows.map(({ key, label, ...figures }) => ({ key, label, ...summaryFigures(figures) }));
+  }
+  res.json({ totals, groups });
+});
 
 router.get('/:id', async (req, res) => {
   const level = permissionLevel('read', req.user.role);
@@ -404,10 +448,7 @@ router.post('/', async (req, res) => {
     const batch = newRow?.batch_id == null ? null : await db.get('SELECT * FROM batches WHERE id = ?', [newRow.batch_id]);
     const sale_invoice = newRow?.sale_invoice_id == null ? null : await db.get('SELECT * FROM sale_invoices WHERE id = ?', [newRow.sale_invoice_id]);
     if (!(((newRow.units + newRow.bonus_units) <= need(batch, "sale_invoice_lines", "batch").quantity))) {
-      throw new Error("That batch does not hold enough units");
-    }
-    if (!((!(new Date(need(batch, "sale_invoice_lines", "batch").expiry_date) < new Date())))) {
-      throw new Error("That batch has expired and cannot be sold");
+      throw new Error("Not enough stock of this medicine");
     }
     const txn = async () => {
     return db.tx(async () => {

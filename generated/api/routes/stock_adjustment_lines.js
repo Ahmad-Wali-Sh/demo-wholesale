@@ -35,7 +35,7 @@ function need(row, table, relation) {
 
 const router = express.Router();
 
-const SELECT_COLUMNS = ["id", "cost_price", "direction", "line_reason", "units", "company_id", "batch_id", "product_id", "stock_adjustment_id", "created_at", "updated_at", "(CASE WHEN (((CASE (stock_adjustment_lines.direction = 'increase') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN stock_adjustment_lines.units ELSE 0 END) AS in_units", "(CASE WHEN (((CASE (stock_adjustment_lines.direction = 'increase') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN (stock_adjustment_lines.units * stock_adjustment_lines.cost_price) ELSE (-(stock_adjustment_lines.units * stock_adjustment_lines.cost_price)) END) AS line_value", "(CASE WHEN (((CASE (stock_adjustment_lines.direction = 'decrease') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN stock_adjustment_lines.units ELSE 0 END) AS out_units", "(CASE WHEN (((CASE (stock_adjustment_lines.direction = 'increase') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN (stock_adjustment_lines.units * stock_adjustment_lines.cost_price) ELSE 0 END) AS value_in", "(CASE WHEN (((CASE (stock_adjustment_lines.direction = 'decrease') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN (stock_adjustment_lines.units * stock_adjustment_lines.cost_price) ELSE 0 END) AS value_out", "(SELECT batches.batch_no FROM batches WHERE batches.id = stock_adjustment_lines.batch_id) AS batch_label", "(SELECT products.name FROM products WHERE products.id = stock_adjustment_lines.product_id) AS product_label", "(SELECT stock_adjustments.adjustment_no FROM stock_adjustments WHERE stock_adjustments.id = stock_adjustment_lines.stock_adjustment_id) AS stock_adjustment_label"];
+const SELECT_COLUMNS = ["id", "cost_price", "direction", "line_reason", "units", "company_id", "batch_id", "product_id", "stock_adjustment_id", "created_at", "updated_at", "(CASE WHEN (((CASE (stock_adjustment_lines.direction = 'increase') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN stock_adjustment_lines.units ELSE 0 END) AS in_units", "(CASE WHEN (((CASE (stock_adjustment_lines.direction = 'increase') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN (stock_adjustment_lines.units * stock_adjustment_lines.cost_price) ELSE (-(stock_adjustment_lines.units * stock_adjustment_lines.cost_price)) END) AS line_value", "(CASE WHEN (((CASE (stock_adjustment_lines.direction = 'decrease') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN stock_adjustment_lines.units ELSE 0 END) AS out_units", "(CASE WHEN (((CASE (stock_adjustment_lines.direction = 'increase') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN (stock_adjustment_lines.units * stock_adjustment_lines.cost_price) ELSE 0 END) AS value_in", "(CASE WHEN (((CASE (stock_adjustment_lines.direction = 'decrease') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN (stock_adjustment_lines.units * stock_adjustment_lines.cost_price) ELSE 0 END) AS value_out", "(SELECT (COALESCE(batches.batch_no, '—')) FROM batches WHERE batches.id = stock_adjustment_lines.batch_id) AS batch_label", "(SELECT products.name FROM products WHERE products.id = stock_adjustment_lines.product_id) AS product_label", "(SELECT stock_adjustments.adjustment_no FROM stock_adjustments WHERE stock_adjustments.id = stock_adjustment_lines.stock_adjustment_id) AS stock_adjustment_label"];
 const WRITABLE_COLUMNS = ["cost_price", "direction", "line_reason", "units", "batch_id", "product_id", "stock_adjustment_id"];
 
 // Optional text an untouched input sent as "" is stored as NULL: "" is a
@@ -305,6 +305,50 @@ async function handleExport(req, res, format) {
 router.get('/export.csv', (req, res, next) => handleExport(req, res, 'csv').catch(next));
 router.get('/export.xlsx', (req, res, next) => handleExport(req, res, 'xlsx').catch(next));
 
+// GET /stock_adjustment_lines/summary - what the filtered rows add up to.
+//
+// It takes the list route's own parameters and compiles them through the
+// same buildListQuery, so the block under the list sums exactly the rows
+// the list selects - every page of them, not the one on screen - and a
+// role that sees only its own rows sees only their totals. Sort and paging
+// are ignored: a total does not depend on either.
+const SUMMARY_TOTALS = 'COUNT(*) AS count, COALESCE(SUM(units), 0) AS units, COALESCE(SUM(line_value), 0) AS line_value';
+const SUMMARY_BY = [
+];
+
+// PostgreSQL returns COUNT and SUM as strings (bigint and numeric do not
+// fit a JavaScript number losslessly); SQLite returns numbers. The page
+// wants numbers either way.
+function summaryFigures(row) {
+  const out = {};
+  for (const [k, v] of Object.entries(row ?? {})) out[k] = v === null || v === undefined ? 0 : Number(v);
+  return out;
+}
+
+router.get('/summary', async (req, res) => {
+  const level = permissionLevel('read', req.user.role);
+  if (level === 'false') return res.status(403).json({ error: 'forbidden' });
+  let query;
+  try {
+    query = buildListQuery(req, level);
+  } catch (err) {
+    if (err instanceof BadRequest) return res.status(400).json({ error: err.message });
+    throw err;
+  }
+
+  const totals = summaryFigures(await db.get(`SELECT ${SUMMARY_TOTALS} ${query.from}`, query.params));
+  const groups = {};
+  for (const by of SUMMARY_BY) {
+    // Busiest first: the cash box most entries went through is the line
+    // somebody is looking for.
+    const rows = await db.all(
+      `SELECT ${by.group} AS key, MAX(${by.label}) AS label, ${SUMMARY_TOTALS} ${query.from} GROUP BY ${by.group} ORDER BY COUNT(*) DESC, ${by.group}`,
+      query.params,
+    );
+    groups[by.key] = rows.map(({ key, label, ...figures }) => ({ key, label, ...summaryFigures(figures) }));
+  }
+  res.json({ totals, groups });
+});
 
 router.get('/:id', async (req, res) => {
   const level = permissionLevel('read', req.user.role);

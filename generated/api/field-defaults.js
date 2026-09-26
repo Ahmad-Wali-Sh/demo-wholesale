@@ -15,7 +15,7 @@ const router = express.Router();
 
 const FIELDS = {
   areas: ["name", "note", "town_id"],
-  batches: ["batch_no", "expiry_date", "quantity", "cost_price", "received_on", "note", "product_id"],
+  batches: ["batch_no", "expiry_date", "quantity", "source_line", "cost_price", "received_on", "note", "product_id"],
   bookers: ["code", "name", "phone", "commission_rate", "target_amount", "joined_on", "active", "town_id"],
   bricks: ["name", "code", "area_id"],
   cash_accounts: ["name", "account_code", "kind", "currency", "bank_name", "account_no", "active"],
@@ -56,11 +56,59 @@ const FIELDS = {
   visitors: ["code", "name", "phone", "speciality", "active", "town_id", "area_id"],
 };
 
+// A list's default filters and sort live in the same table under a field
+// that is never a column name: '@list' for the business's, and
+// '@list:<user id>' for one person's own. The value is the list's URL
+// query - filters, a date period, sort - as the list page writes it.
+const LIST = '@list';
+const LIST_TABLE = /^[a-z][a-z0-9_]*$/;
+const mineKey = (req) => (req.user?.id != null ? `${LIST}:${req.user.id}` : null);
+
+// Every list's defaults: { table: { business, mine } }.
+router.get('/lists', async (req, res) => {
+  const mine = mineKey(req);
+  const out = {};
+  for (const row of await db.all("SELECT table_name, field, value FROM field_defaults WHERE field = ? OR field = ?", [LIST, mine ?? LIST])) {
+    try {
+      const params = JSON.parse(row.value);
+      (out[row.table_name] ??= {})[row.field === LIST ? 'business' : 'mine'] = params;
+    } catch {
+      // A value that does not parse is no default.
+    }
+  }
+  res.json(out);
+});
+
+// Sets or clears one list's default. { scope: 'business' | 'mine',
+// params: '<query>' | null }. The business's is for whoever manages the
+// app; anybody may keep their own.
+router.put('/lists/:table', async (req, res) => {
+  const table = req.params.table;
+  if (!LIST_TABLE.test(table)) return res.status(404).json({ error: 'no such list' });
+  const body = req.body && typeof req.body === 'object' ? req.body : {};
+  let field;
+  if (body.scope === 'business') {
+    if (!hasFullAccess(req.user.role)) return res.status(403).json({ error: 'forbidden' });
+    field = LIST;
+  } else {
+    field = mineKey(req);
+    if (!field) return res.status(400).json({ error: 'nobody is signed in' });
+  }
+  const params = typeof body.params === 'string' ? body.params.slice(0, 2000) : null;
+  await db.tx(async () => {
+    await db.run('DELETE FROM field_defaults WHERE table_name = ? AND field = ?', [table, field]);
+    if (params) {
+      await db.run('INSERT INTO field_defaults (table_name, field, value) VALUES (?, ?, ?)', [table, field, JSON.stringify(params)]);
+    }
+  });
+  res.json({ ok: true });
+});
+
 // Every default, as { table: { field: value } }. Read by every form, so
 // open to anybody signed in.
 router.get('/', async (req, res) => {
   const out = {};
-  for (const row of await db.all('SELECT table_name, field, value FROM field_defaults')) {
+  for (const row of await db.all("SELECT table_name, field, value FROM field_defaults WHERE field NOT LIKE '@%'")) {
     try {
       (out[row.table_name] ??= {})[row.field] = JSON.parse(row.value);
     } catch {
@@ -78,7 +126,7 @@ router.put('/:table', async (req, res) => {
   if (!allowed) return res.status(404).json({ error: 'no such table' });
   const body = req.body && typeof req.body === 'object' ? req.body : {};
   await db.tx(async () => {
-    await db.run('DELETE FROM field_defaults WHERE table_name = ?', [req.params.table]);
+    await db.run("DELETE FROM field_defaults WHERE table_name = ? AND field NOT LIKE '@%'", [req.params.table]);
     for (const field of allowed) {
       const value = body[field];
       if (value === undefined || value === null || value === '') continue;

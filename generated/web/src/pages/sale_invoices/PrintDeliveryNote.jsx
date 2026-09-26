@@ -48,7 +48,6 @@ const META_1 = [
 
 const LINES_2 = [
   { key: "product_label", labelKey: "sale_invoice_lines.product", label: "Product", kind: "string", numeric: false },
-  { key: "batch_label", labelKey: "sale_invoice_lines.batch", label: "Batch", kind: "string", numeric: false },
   { key: "units", labelKey: "sale_invoice_lines.units", label: "Units", kind: "int", numeric: true },
   { key: "bonus_units", labelKey: "sale_invoice_lines.bonus_units", label: "Bonus Units", kind: "int", numeric: true },
 ];
@@ -76,7 +75,7 @@ function printValue(t, value, col) {
   return formatValue(value, col.kind);
 }
 
-export default function SaleInvoicesPrintDeliveryNote() {
+export default function SaleInvoicesPrintDeliveryNote({ embedded = false, onReady } = {}) {
   const t = useT();
   const { id } = useParams();
   const settings = useSettings();
@@ -110,7 +109,10 @@ export default function SaleInvoicesPrintDeliveryNote() {
   const visible = (index, list) => list.filter((f) => !(layout.fields?.[index] ?? []).includes(f.key));
   const paper = PAPERS[layout.paper] ?? PAPERS[DEFAULT_PAPER];
   const landscape = (layout.orientation ?? DEFAULT_ORIENTATION) === 'landscape';
-  const pageCss = `@page { size: ${paper.size}${landscape ? ' landscape' : ''}; margin: 10mm; }`;
+  // Printed with other sheets, this one keeps its own paper through a
+  // named page.
+  const pageName = `sheet_${VIEW_KEY.replace(/\W/g, '_')}`;
+  const pageCss = `@page${embedded ? ` ${pageName}` : ''} { size: ${paper.size}${landscape ? ' landscape' : ''}; margin: 10mm; }`;
   const copies = layout.copies?.length
     ? layout.copies.map((label) => COPIES.find((c) => c.label === label) ?? { key: label, label })
     : COPIES;
@@ -122,6 +124,11 @@ export default function SaleInvoicesPrintDeliveryNote() {
   // wait.
   useEffect(() => {
     if (isLoading || preview) return;
+    // One of several sheets printed together: the set opens the dialog.
+    if (embedded) {
+      onReady?.();
+      return;
+    }
     const timer = setTimeout(() => window.print(), 400);
     return () => clearTimeout(timer);
   }, [isLoading, preview]);
@@ -257,7 +264,7 @@ export default function SaleInvoicesPrintDeliveryNote() {
   );
 
   return (
-    <>
+    <div style={embedded ? { page: pageName } : undefined}>
       <style>{pageCss}</style>
       {copies.length === 0
         ? sheet(null)
@@ -266,6 +273,6 @@ export default function SaleInvoicesPrintDeliveryNote() {
               {sheet(copy)}
             </Box>
           ))}
-    </>
+    </div>
   );
 }

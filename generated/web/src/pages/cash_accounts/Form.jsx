@@ -166,7 +166,8 @@ function CashAccountsFormInner({ initial, record, isNew, id, navigate, queryClie
   // empties itself for the next record instead of going back to the list.
   const andNew = useRef(false);
 
-  async function handleSubmit(values) {
+  async function handleSubmit(submitted) {
+    const values = submitted;
     const startNext = andNew.current;
     andNew.current = false;
     setSaving(true);
@@ -300,14 +301,14 @@ function CashAccountsFormInner({ initial, record, isNew, id, navigate, queryClie
             <Select
               label={t("cash_accounts.kind", "Kind")}
               required={ true }
-              data={["cash", "bank", "hawala"]}
+              data={[{ value: "cash", label: t("cash_accounts.kind.cash", "cash") }, { value: "bank", label: t("cash_accounts.kind.bank", "bank") }, { value: "hawala", label: t("cash_accounts.kind.hawala", "hawala") }]}
               allowDeselect={ false }
               {...form.getInputProps("kind")}
             />
             <Select
               label={t("cash_accounts.currency", "Currency")}
               required={ true }
-              data={["AFN", "USD", "PKR", "EUR", "IRR", "TRY"]}
+              data={[{ value: "AFN", label: t("cash_accounts.currency.AFN", "AFN") }, { value: "USD", label: t("cash_accounts.currency.USD", "USD") }, { value: "PKR", label: t("cash_accounts.currency.PKR", "PKR") }, { value: "EUR", label: t("cash_accounts.currency.EUR", "EUR") }, { value: "IRR", label: t("cash_accounts.currency.IRR", "IRR") }, { value: "TRY", label: t("cash_accounts.currency.TRY", "TRY") }]}
               allowDeselect={ false }
               {...form.getInputProps("currency")}
             />
@@ -413,6 +414,8 @@ function CashAccountsFormInner({ initial, record, isNew, id, navigate, queryClie
         </Stack>
       </Modal>
 
+      {!isNew && <BookEntriesSection parentId={id} />}
+
       {/* @custom:start(page) */}
       {/* Extra content for this page goes here; preserved on regeneration. */}
       {/* @custom:end */}
@@ -422,14 +425,36 @@ function CashAccountsFormInner({ initial, record, isNew, id, navigate, queryClie
 
 const OPTION_LIMIT = 200;
 
-function RelationSelect({ table, labelKey, label, required, value, error, onChange, defaultFlag, fillDefault }) {
+function RelationSelect({ table, labelKey, label, required, value, error, onChange, defaultFlag, fillDefault, only = '', info }) {
   const t = useT();
   const { user } = useAuth();
+  // `only` narrows the picker to the rows a relation's only: selects -
+  // the delivery workers among the employees - through the target's own
+  // declared filters; the unnarrowed list keeps its cache key.
   const { data, isLoading } = useQuery({
-    queryKey: [table, 'options'],
-    queryFn: () => apiGet(`/${table}?per_page=${OPTION_LIMIT}`),
+    queryKey: only ? [table, 'options', only] : [table, 'options'],
+    queryFn: () => apiGet(`/${table}?per_page=${OPTION_LIMIT}${only}`),
   });
   const rows = data?.data ?? [];
+  // What the picked row says about itself under the picker: a customer's
+  // balance, the moment the customer is chosen.
+  const picked = info && value != null ? rows.find((r) => String(r.id) === String(value)) : null;
+  const infoLine = picked
+    ? info
+        .map((c) => `${t(c.labelKey, c.label)}: ${formatValue(picked[c.key], c.kind)}`)
+        .join(' · ')
+    : null;
+  const withInfo = (node) =>
+    infoLine ? (
+      <Stack gap={2} style={{ alignSelf: 'start' }}>
+        {node}
+        <Text size="xs" c="dimmed" className="pick-info">
+          {infoLine}
+        </Text>
+      </Stack>
+    ) : (
+      node
+    );
   // A new record starts from the table's default row - the usual cash
   // box, the walk-in customer - once, and only into an empty picker.
   const defaulted = useRef(false);
@@ -452,7 +477,7 @@ function RelationSelect({ table, labelKey, label, required, value, error, onChan
   // exist yet is the commonest reason a form gets abandoned.
   const manageable = canManage(table, user?.permissions);
 
-  return (
+  return withInfo(
     <Group gap={4} align="flex-end" wrap="nowrap" style={{ alignSelf: 'start' }}>
       <LookupSelect
         label={label}
@@ -471,3 +496,182 @@ function RelationSelect({ table, labelKey, label, required, value, error, onChan
   );
 }
 
+
+function BookEntriesSection({ parentId }) {
+  const t = useT();
+  const queryClient = useQueryClient();
+  const [adding, setAdding] = useState(false);
+  const [rowError, setRowError] = useState(null);
+
+  const { data: rows, isLoading } = useQuery({
+    queryKey: ["cash_accounts", parentId, "book_entries"],
+    queryFn: () => apiGet(`/cash_accounts/${parentId}/book_entries`),
+  });
+
+  const addForm = useForm({
+    initialValues: {
+      entry_date: '',
+      doc_type: '',
+      doc_no: '',
+      description: '',
+      cash_in: '',
+      cash_out: '',
+    },
+  });
+
+  function refresh() {
+    queryClient.invalidateQueries({ queryKey: ["cash_accounts", parentId, "book_entries"] });
+    queryClient.invalidateQueries({ queryKey: ["cash_accounts"] });
+  }
+
+  async function handleAdd(values) {
+    setAdding(true);
+    setRowError(null);
+    try {
+      await apiPost('/cash_book', { ...values, cash_account_id: Number(parentId) });
+      refresh();
+      addForm.reset();
+    } catch (err) {
+      setRowError(err.message);
+      notifications.show({ color: 'red', title: t('ui.could_not_add', 'Could not add'), message: err.message });
+    } finally {
+      setAdding(false);
+    }
+  }
+
+  async function handleRemove(rowId) {
+    setRowError(null);
+    try {
+      await apiDelete(`/cash_book/${rowId}`);
+      refresh();
+    } catch (err) {
+      setRowError(err.message);
+      notifications.show({ color: 'red', title: t('ui.could_not_remove', 'Could not remove'), message: err.message });
+    }
+  }
+
+  return (
+    <Card {...styleTokens.surface}>
+      <Group justify="space-between" mb="sm">
+        <Title order={5}>{t("cash_accounts.book_entries", "Book Entries")}</Title>
+        <Text size="sm" c="dimmed">
+          {(rows ?? []).length} {(rows ?? []).length === 1 ? 'row' : 'rows'}
+        </Text>
+      </Group>
+
+      {rowError && (
+        <Alert color="red" mb="sm" withCloseButton onClose={() => setRowError(null)}>
+          {rowError}
+        </Alert>
+      )}
+
+      <Table.ScrollContainer minWidth={560}>
+        <Table {...styleTokens.table}>
+          <Table.Thead>
+            <Table.Tr>
+              <Table.Th ta={ false ? 'end' : undefined}>{t("cash_book.entry_date", "Entry Date")}</Table.Th>
+              <Table.Th ta={ false ? 'end' : undefined}>{t("cash_book.doc_type", "Doc Type")}</Table.Th>
+              <Table.Th ta={ false ? 'end' : undefined}>{t("cash_book.doc_no", "Doc No")}</Table.Th>
+              <Table.Th ta={ false ? 'end' : undefined}>{t("cash_book.description", "Description")}</Table.Th>
+              <Table.Th ta={ true ? 'end' : undefined}>{t("cash_book.cash_in", "Cash In")}</Table.Th>
+              <Table.Th ta={ true ? 'end' : undefined}>{t("cash_book.cash_out", "Cash Out")}</Table.Th>
+              <Table.Th ta={ true ? 'end' : undefined}>{t("cash_book.net_amount", "Net Amount")}</Table.Th>
+              <Table.Th w={60} />
+            </Table.Tr>
+          </Table.Thead>
+          <Table.Tbody>
+            {isLoading ? (
+              <Table.Tr>
+                <Table.Td colSpan={ 7 + 1}>
+                  <Text size="sm" c="dimmed">{t('ui.loading', 'Loading')}</Text>
+                </Table.Td>
+              </Table.Tr>
+            ) : (rows ?? []).length === 0 ? (
+              <Table.Tr>
+                <Table.Td colSpan={ 7 + 1}>
+                  <Text size="sm" c="dimmed">{t('ui.nothing_yet', 'Nothing here yet')}</Text>
+                </Table.Td>
+              </Table.Tr>
+            ) : (
+              (rows ?? []).map((row) => (
+                <Table.Tr key={row.id}>
+                  <Table.Td className={ false ? 'numeric-cell' : undefined}>
+                    {formatValue(row["entry_date"], "date")}
+                  </Table.Td>
+                  <Table.Td className={ false ? 'numeric-cell' : undefined}>
+                    {formatValue(row["doc_type"], "enum")}
+                  </Table.Td>
+                  <Table.Td className={ false ? 'numeric-cell' : undefined}>
+                    {formatValue(row["doc_no"], "string")}
+                  </Table.Td>
+                  <Table.Td className={ false ? 'numeric-cell' : undefined}>
+                    {formatValue(row["description"], "string")}
+                  </Table.Td>
+                  <Table.Td className={ true ? 'numeric-cell' : undefined}>
+                    {formatValue(row["cash_in"], "decimal")}
+                  </Table.Td>
+                  <Table.Td className={ true ? 'numeric-cell' : undefined}>
+                    {formatValue(row["cash_out"], "decimal")}
+                  </Table.Td>
+                  <Table.Td className={ true ? 'numeric-cell' : undefined}>
+                    {formatValue(row["net_amount"], "decimal")}
+                  </Table.Td>
+                  <Table.Td>
+                    <Button
+                      size="compact-xs"
+                      color="red"
+                      variant="subtle"
+                      onClick={() => handleRemove(row.id)}
+                    >
+                      <IconX size={14} />
+                    </Button>
+                  </Table.Td>
+                </Table.Tr>
+              ))
+            )}
+          </Table.Tbody>
+        </Table>
+      </Table.ScrollContainer>
+
+      <Divider my="sm" />
+
+      <form onSubmit={addForm.onSubmit(handleAdd)}>
+        <Group align="flex-end" gap="sm" wrap="wrap">
+          <DateField
+            label={t("cash_book.entry_date", "Entry Date")}
+            required={ true }
+            value={addForm.values.entry_date}
+            onChange={(v) => addForm.setFieldValue("entry_date", v)}
+          />
+          <Select
+            label={t("cash_book.doc_type", "Doc Type")}
+            required={ true }
+            data={[{ value: "opening", label: t("cash_book.doc_type.opening", "opening") }, { value: "receipt", label: t("cash_book.doc_type.receipt", "receipt") }, { value: "payment", label: t("cash_book.doc_type.payment", "payment") }, { value: "expense", label: t("cash_book.doc_type.expense", "expense") }, { value: "loan", label: t("cash_book.doc_type.loan", "loan") }, { value: "adjustment", label: t("cash_book.doc_type.adjustment", "adjustment") }]}
+            {...addForm.getInputProps("doc_type")}
+          />
+          <TextInput label={t("cash_book.doc_no", "Doc No")} required={ false } {...addForm.getInputProps("doc_no")} />
+          <TextInput label={t("cash_book.description", "Description")} required={ false } {...addForm.getInputProps("description")} />
+          <NumberInput
+            label={t("cash_book.cash_in", "Cash In")}
+            required={ false }
+            decimalScale={2}
+            fixedDecimalScale
+            w={130}
+            {...addForm.getInputProps("cash_in")}
+          />
+          <NumberInput
+            label={t("cash_book.cash_out", "Cash Out")}
+            required={ false }
+            decimalScale={2}
+            fixedDecimalScale
+            w={130}
+            {...addForm.getInputProps("cash_out")}
+          />
+          <Button type="submit" loading={adding} leftSection={<IconPlus size={16} />}>
+            {t('ui.add', 'Add')}
+          </Button>
+        </Group>
+      </form>
+    </Card>
+  );
+}

@@ -14,9 +14,24 @@ import { apiGet } from '../../api/client.js';
 import { useT } from '../../i18n.jsx';
 import { formatValue } from '../../format.js';
 import PrintFrame from '../../components/PrintFrame.jsx';
+import ListSummary from '../../components/ListSummary.jsx';
 import { readFilters, describeFilter } from '../../api/listParams.js';
 
 const PRINT_LIMIT = 2000;
+
+// ui.summary: what the rows the filters select add up to.
+const SUMMARY = {
+  totals: [
+    { key: "line_count", labelKey: "customer_vouchers.line_count", label: "Line Count", kind: "int" },
+    { key: "total_amount", labelKey: "customer_vouchers.total_amount", label: "Total Amount", kind: "decimal" },
+    { key: "total_discount", labelKey: "customer_vouchers.total_discount", label: "Total Discount", kind: "decimal" },
+    { key: "total_base", labelKey: "customer_vouchers.total_base", label: "Total Base", kind: "decimal" },
+  ],
+  by: [
+  ],
+  balance: false,
+  opening: false,
+};
 
 const COLUMNS = [
   { key: "voucher_no", labelKey: "customer_vouchers.voucher_no", label: "Voucher No", kind: "sequence", numeric: false },
@@ -67,6 +82,14 @@ export default function CustomerVouchersListPrint() {
   const rows = data?.data ?? [];
   const total = data?.total ?? 0;
 
+  // The sheet ends with what it adds up to, over the same filters.
+  const summaryParams = new URLSearchParams(searchParams);
+  for (const k of ['page', 'per_page', 'sort', 'dir', 'columns']) summaryParams.delete(k);
+  const { data: summary, isLoading: summaryLoading } = useQuery({
+    queryKey: ["customer_vouchers", 'summary', summaryParams.toString()],
+    queryFn: () => apiGet(`/customer_vouchers/summary?${summaryParams.toString()}`),
+  });
+
   // What was filtered, in words. A printed subset that does not say what
   // it excluded is worse than useless - someone will read it as the whole
   // table.
@@ -85,7 +108,7 @@ export default function CustomerVouchersListPrint() {
     <PrintFrame
       title={t("customer_vouchers", "Customer Vouchers")}
       subtitle={subtitle}
-      ready={!isLoading}
+      ready={!isLoading && !summaryLoading}
       meta={
         <Text size="xs" c="dimmed" mb="sm">
           {total.toLocaleString()} {total === 1 ? 'record' : 'records'}
@@ -115,6 +138,7 @@ export default function CustomerVouchersListPrint() {
           ))}
         </Table.Tbody>
       </Table>
+      <ListSummary spec={SUMMARY} data={summary} print />
     </PrintFrame>
   );
 }

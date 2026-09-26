@@ -1,5 +1,5 @@
 {
-  "generator": "v2.10.1",
+  "generator": "v2.12.0",
   "files": [
     ".gitignore",
     "api/.env.example",
@@ -19,6 +19,7 @@
     "api/list.js",
     "api/migrations/001_init.sql",
     "api/migrations/002_create_table_field_defaults.sql",
+    "api/migrations/003_stop_requiring_batches_batch_no_and_4_more.sql",
     "api/migrations/schema.snapshot.json",
     "api/notifications.js",
     "api/package.json",
@@ -90,6 +91,7 @@
     "web/src/auth/AuthContext.jsx",
     "web/src/auth/Login.jsx",
     "web/src/auth/ProtectedRoute.jsx",
+    "web/src/autoprint.js",
     "web/src/charts.js",
     "web/src/components/AccountField.jsx",
     "web/src/components/CommandPalette.jsx",
@@ -106,6 +108,7 @@
     "web/src/components/NotificationBell.jsx",
     "web/src/components/PageHeader.jsx",
     "web/src/components/PrintFrame.jsx",
+    "web/src/components/PrintSet.jsx",
     "web/src/components/ReportChart.jsx",
     "web/src/components/StatusSteps.jsx",
     "web/src/components/TransitionBar.jsx",

@@ -14,15 +14,30 @@ import { apiGet } from '../../api/client.js';
 import { useT } from '../../i18n.jsx';
 import { formatValue } from '../../format.js';
 import PrintFrame from '../../components/PrintFrame.jsx';
+import ListSummary from '../../components/ListSummary.jsx';
 import { readFilters, describeFilter } from '../../api/listParams.js';
 
 const PRINT_LIMIT = 2000;
 
+// ui.summary: what the rows the filters select add up to.
+const SUMMARY = {
+  totals: [
+    { key: "cartons", labelKey: "purchase_lines.cartons", label: "Cartons", kind: "int" },
+    { key: "loose_units", labelKey: "purchase_lines.loose_units", label: "Loose Units", kind: "int" },
+    { key: "units", labelKey: "purchase_lines.units", label: "Units", kind: "int" },
+    { key: "bonus_units", labelKey: "purchase_lines.bonus_units", label: "Bonus Units", kind: "int" },
+    { key: "line_total", labelKey: "purchase_lines.line_total", label: "Line Total", kind: "decimal" },
+    { key: "line_total_base", labelKey: "purchase_lines.line_total_base", label: "Line Total Base", kind: "decimal" },
+  ],
+  by: [
+  ],
+  balance: false,
+  opening: false,
+};
+
 const COLUMNS = [
   { key: "purchase_label", labelKey: "purchase_lines.purchase", label: "Purchase", kind: "string", numeric: false },
   { key: "product_label", labelKey: "purchase_lines.product", label: "Product", kind: "string", numeric: false },
-  { key: "batch_no", labelKey: "purchase_lines.batch_no", label: "Batch No", kind: "string", numeric: false },
-  { key: "expiry_date", labelKey: "purchase_lines.expiry_date", label: "Expiry Date", kind: "date", numeric: false },
   { key: "cartons", labelKey: "purchase_lines.cartons", label: "Cartons", kind: "int", numeric: true },
   { key: "loose_units", labelKey: "purchase_lines.loose_units", label: "Loose Units", kind: "int", numeric: true },
   { key: "units", labelKey: "purchase_lines.units", label: "Units", kind: "int", numeric: true },
@@ -31,6 +46,8 @@ const COLUMNS = [
   { key: "discount_percent", labelKey: "purchase_lines.discount_percent", label: "Discount Percent", kind: "decimal", numeric: true },
   { key: "line_total", labelKey: "purchase_lines.line_total", label: "Line Total", kind: "decimal", numeric: true },
   { key: "line_total_base", labelKey: "purchase_lines.line_total_base", label: "Line Total Base", kind: "decimal", numeric: true },
+  { key: "batch_no", labelKey: "purchase_lines.batch_no", label: "Batch No", kind: "string", numeric: false },
+  { key: "expiry_date", labelKey: "purchase_lines.expiry_date", label: "Expiry Date", kind: "date", numeric: false },
 ];
 
 const FILTERS = [
@@ -70,6 +87,14 @@ export default function PurchaseLinesListPrint() {
   const rows = data?.data ?? [];
   const total = data?.total ?? 0;
 
+  // The sheet ends with what it adds up to, over the same filters.
+  const summaryParams = new URLSearchParams(searchParams);
+  for (const k of ['page', 'per_page', 'sort', 'dir', 'columns']) summaryParams.delete(k);
+  const { data: summary, isLoading: summaryLoading } = useQuery({
+    queryKey: ["purchase_lines", 'summary', summaryParams.toString()],
+    queryFn: () => apiGet(`/purchase_lines/summary?${summaryParams.toString()}`),
+  });
+
   // What was filtered, in words. A printed subset that does not say what
   // it excluded is worse than useless - someone will read it as the whole
   // table.
@@ -88,7 +113,7 @@ export default function PurchaseLinesListPrint() {
     <PrintFrame
       title={t("purchase_lines", "Purchase Lines")}
       subtitle={subtitle}
-      ready={!isLoading}
+      ready={!isLoading && !summaryLoading}
       meta={
         <Text size="xs" c="dimmed" mb="sm">
           {total.toLocaleString()} {total === 1 ? 'record' : 'records'}
@@ -118,6 +143,7 @@ export default function PurchaseLinesListPrint() {
           ))}
         </Table.Tbody>
       </Table>
+      <ListSummary spec={SUMMARY} data={summary} print />
     </PrintFrame>
   );
 }
