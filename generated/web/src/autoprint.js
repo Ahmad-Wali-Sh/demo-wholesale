@@ -27,9 +27,9 @@ const AUTO = {
     { view: "goods_in", key: "purchases.goods_in", on: "" },
   ],
   "sale_invoices": [
-    { view: "delivery_note", key: "sale_invoices.delivery_note", on: "" },
+    { view: "delivery_note", key: "sale_invoices.delivery_note", on: "posted" },
     { view: "gate_pass", key: "sale_invoices.gate_pass", on: "" },
-    { view: "invoice", key: "sale_invoices.invoice", on: "" },
+    { view: "invoice", key: "sale_invoices.invoice", on: "posted" },
   ],
   "sale_orders": [
     { view: "order", key: "sale_orders.order", on: "" },

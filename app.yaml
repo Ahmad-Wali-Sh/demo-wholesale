@@ -2473,6 +2473,7 @@ tables:
     print:
       invoice:
         title: "Sale Invoice"
+        auto: posted
         blocks:
           - { block: letterhead }
           - { block: meta, fields: [invoice_no, invoice_date, due_date, customer, salesman, booker, payment_type, currency, exchange_rate] }
@@ -2485,6 +2486,7 @@ tables:
       delivery_note:
         title: "Delivery Note"
         paper: a5
+        auto: posted
         copies: [Driver Copy, Customer Copy]
         blocks:
           - { block: letterhead }

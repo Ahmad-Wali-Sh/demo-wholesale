@@ -420,7 +420,7 @@ const VIEWS = [
     paper: "a5",
     orientation: "portrait",
     copies: ["Driver Copy", "Customer Copy"],
-    auto: "",
+    auto: "posted",
     blocks: [
       {
         index: 0,
@@ -508,7 +508,7 @@ const VIEWS = [
     paper: "a4",
     orientation: "portrait",
     copies: [],
-    auto: "",
+    auto: "posted",
     blocks: [
       {
         index: 0,
