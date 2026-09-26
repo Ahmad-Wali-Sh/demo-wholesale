@@ -735,6 +735,12 @@ tables:
       bank_name:    { type: string }
       account_no:   { type: string }
       active:       { type: boolean, default: true }
+    relations:
+      book_entries: { type: has_many, table: cash_book, foreign_key: cash_account_id }
+    computed:
+      # What the account holds now, in its own currency: every cash book
+      # entry in, less every entry out.
+      balance: { expr: "coalesce(sum(book_entries.net_amount), 0)", type: decimal }
     seed:
       - { name: "Main Cash (AFN)", account_code: "1000", kind: cash,   currency: AFN, active: true }
       - { name: "Cash Box (USD)",  account_code: "1010", kind: cash,   currency: USD, active: true }
@@ -745,7 +751,7 @@ tables:
       icon: wallet
       color: green
       label: name
-      list: [name, kind, currency, account_code, bank_name, account_no, active]
+      list: [name, kind, currency, balance, account_code, bank_name, account_no, active]
       search: [name, bank_name, account_no]
       sort: name
       filters:
@@ -855,12 +861,19 @@ tables:
         - { field: narcotic,    type: boolean }
         - { field: trade_price, type: range }
 
+  # A lot of stock: what one purchase line brought in. A product's stock
+  # is the sum of its lots; selling takes from them by itself. The batch
+  # number and the expiry date are kept for the record and the expiry
+  # report only - nothing is refused or warned about because of them.
   batches:
     company_scoped: true
     columns:
-      batch_no:    { type: string, required: true }
-      expiry_date: { type: date, required: true }
+      batch_no:    { type: string }
+      expiry_date: { type: date }
       quantity:    { type: int, default: 0 }
+      # The purchase line that brought this lot in, so changing or removing
+      # that line changes this lot and no other.
+      source_line: { type: int }
       cost_price:  { type: decimal, default: 0, min: 0 }
       received_on: { type: date }
       note:        { type: string }
@@ -870,10 +883,11 @@ tables:
       days_to_expiry: { expr: "days_between(today(), expiry_date)", type: int }
       is_expired:     { expr: "is_past(expiry_date)", type: boolean }
       stock_value:    { expr: "quantity * cost_price", type: decimal }
+      lot:            { expr: "coalesce(batch_no, '—')", type: string }
     ui:
       icon: box
       color: yellow
-      label: batch_no
+      label: lot
       list: [batch_no, product, expiry_date, days_to_expiry, quantity, cost_price, stock_value, is_expired]
       search: [batch_no, product]
       sort: expiry_date
@@ -1650,12 +1664,14 @@ tables:
       lines: purchase_lines
       header: [supplier, purchase_date, bill_no, due_date, currency, exchange_rate, special_discount, freight, other_charges, note]
       totals: [gross_total, net_total, gross_total_base, net_total_base, discount_value, bonus_value, item_count, total_units, total_bonus]
-      line_fields: [product, batch_no, expiry_date, cartons, loose_units, bonus_units, cost_price, discount_percent, trade_price]
+      # The batch number and expiry come last and may stay empty: they are
+      # for the record, not for the stock.
+      line_fields: [product, cartons, loose_units, bonus_units, cost_price, discount_percent, trade_price, batch_no, expiry_date]
       line_total: line_total
       scan: { field: product, by: barcode }
-      # One line per product AND batch: two batches of one medicine (two
-      # expiry dates) are two lines; the same batch picked or scanned again
-      # adds its cartons, loose and bonus units to the line already there.
+      # The same medicine twice is two lines, with a note offering to add
+      # it to the first; the same medicine with the same batch number is
+      # "the same", and its cartons, loose and bonus units are what adds up.
       merge_lines: { by: [product, batch_no], add: [cartons, loose_units, bonus_units] }
     workflow:
       field: status
@@ -1715,7 +1731,7 @@ tables:
         blocks:
           - { block: letterhead }
           - { block: meta, fields: [purchase_no, purchase_date, supplier, bill_no, currency, exchange_rate] }
-          - { block: lines, columns: [product, batch_no, expiry_date, cartons, loose_units, units, bonus_units, cost_price, discount_percent], numbered: true }
+          - { block: lines, columns: [product, cartons, loose_units, units, bonus_units, cost_price, discount_percent, batch_no, expiry_date], numbered: true }
           - { block: totals, fields: [gross_total, net_total, net_total_base, total_units, total_bonus] }
           - { block: amount_in_words, of: net_total_base }
           - { block: notes, field: note }
@@ -1727,7 +1743,7 @@ tables:
         blocks:
           - { block: letterhead }
           - { block: meta, fields: [purchase_no, purchase_date, supplier, bill_no, currency, exchange_rate, freight, other_charges] }
-          - { block: lines, columns: [product, batch_no, units, bonus_units, cost_price, discount_percent, trade_price] }
+          - { block: lines, columns: [product, units, bonus_units, cost_price, discount_percent, trade_price] }
           - { block: totals }
           - { block: code, of: purchase_no, format: qr }
     ui:
@@ -1751,8 +1767,10 @@ tables:
     company_scoped: true
     rate_from: purchase.exchange_rate
     columns:
-      batch_no:         { type: string, required: true }
-      expiry_date:      { type: date, required: true }
+      # For the record only (the expiry report): leave them empty if the
+      # supplier's bill does not say.
+      batch_no:         { type: string }
+      expiry_date:      { type: date }
       cartons:          { type: int, default: 0, packs_to: units, factor: product.units_per_carton, loose: loose_units }
       loose_units:      { type: int, default: 0 }
       units:            { type: int, default: 0 }
@@ -1787,6 +1805,7 @@ tables:
             product_id:  "new.product_id"
             batch_no:    "new.batch_no"
             expiry_date: "new.expiry_date"
+            source_line: "new.id"
             quantity:    "new.units + new.bonus_units"
             cost_price:  "new.cost_price_base"
             received_on: "purchase.purchase_date"
@@ -1799,7 +1818,7 @@ tables:
             entry_date: "purchase.purchase_date"
             doc_type:   "'purchase'"
             doc_no:     "purchase.purchase_no"
-            memo:       "concat('Batch ', new.batch_no)"
+            memo:       "concat('Purchase ', purchase.purchase_no)"
             in_qty:     "new.units + new.bonus_units"
             out_qty:    "0"
             rate:       "new.cost_price_base"
@@ -1812,18 +1831,16 @@ tables:
       on_update:
         - do: update
           table: batches
-          where: "product_id == old.product_id && batch_no == old.batch_no"
+          where: "source_line == new.id"
           set:
-            quantity: "quantity - old.units - old.bonus_units"
-        - do: update
-          table: batches
-          where: "product_id == new.product_id && batch_no == new.batch_no"
-          set:
-            quantity: "quantity + new.units + new.bonus_units"
+            product_id:  "new.product_id"
+            batch_no:    "new.batch_no"
+            expiry_date: "new.expiry_date"
+            quantity:    "quantity - old.units - old.bonus_units + new.units + new.bonus_units"
       on_delete:
         - do: update
           table: batches
-          where: "product_id == old.product_id && batch_no == old.batch_no"
+          where: "source_line == old.id"
           set:
             quantity: "quantity - old.units - old.bonus_units"
         - do: insert
@@ -1832,7 +1849,7 @@ tables:
             product_id: "old.product_id"
             entry_date: "today()"
             doc_type:   "'adjustment'"
-            doc_no:     "old.batch_no"
+            doc_no:     "purchase.purchase_no"
             memo:       "'Purchase line removed'"
             in_qty:     "0"
             out_qty:    "old.units + old.bonus_units"
@@ -1840,8 +1857,8 @@ tables:
     ui:
       icon: list-details
       color: indigo
-      label: batch_no
-      list: [purchase, product, batch_no, expiry_date, cartons, loose_units, units, bonus_units, cost_price, discount_percent, line_total, line_total_base]
+      label: id
+      list: [purchase, product, cartons, loose_units, units, bonus_units, cost_price, discount_percent, line_total, line_total_base, batch_no, expiry_date]
       search: [batch_no, product, purchase]
       sort: id
       filters:
@@ -2365,7 +2382,7 @@ tables:
       line_total: line_total
       scan: { field: product, by: barcode }
       # Nobody selling picks a lot. The batch cell is gone from the grid
-      # and the server fills it in, first-expiry-first-out, inside the
+      # and the server fills it in, oldest expiry first, inside the
       # same transaction as the write - so 500 units out of lots of 300
       # and 200 becomes two lines instead of a refusal, and the lot the
       # operator is offered is the lot that is actually on the shelf at
@@ -2382,7 +2399,6 @@ tables:
         available: quantity
         order: expiry_date
         scope: product
-        skip_expired: true
         carry: { cost_price: cost_price }
     workflow:
       field: status
@@ -2460,7 +2476,7 @@ tables:
         blocks:
           - { block: letterhead }
           - { block: meta, fields: [invoice_no, invoice_date, due_date, customer, salesman, booker, payment_type, currency, exchange_rate] }
-          - { block: lines, columns: [product, batch, units, bonus_units, trade_price, discount_percent], numbered: true }
+          - { block: lines, columns: [product, units, bonus_units, trade_price, discount_percent], numbered: true }
           - { block: totals, fields: [gross_total, special_discount, delivery_charges, net_total, net_total_base] }
           - { block: amount_in_words, of: net_total_base }
           - { block: terms, setting: invoice_terms }
@@ -2473,7 +2489,7 @@ tables:
         blocks:
           - { block: letterhead }
           - { block: meta, fields: [invoice_no, invoice_date, customer, salesman, order_no] }
-          - { block: lines, columns: [product, batch, units, bonus_units], amount: false, numbered: true }
+          - { block: lines, columns: [product, units, bonus_units], amount: false, numbered: true }
           - { block: notes, field: note }
           - { block: spacer, size: lg }
           - { block: signatures, names: [Driver, Received by] }
@@ -2534,9 +2550,7 @@ tables:
     actions:
       on_create:
         - guard: "new.units + new.bonus_units <= batch.quantity"
-          error: "That batch does not hold enough units"
-        - guard: "!is_past(batch.expiry_date)"
-          error: "That batch has expired and cannot be sold"
+          error: "Not enough stock of this medicine"
         - do: update
           table: batches
           where: "id == new.batch_id"
@@ -2587,7 +2601,7 @@ tables:
       icon: list-details
       color: cyan
       label: id
-      list: [sale_invoice, product, batch, units, bonus_units, trade_price, discount_percent, line_total, line_total_base, line_profit]
+      list: [sale_invoice, product, units, bonus_units, trade_price, discount_percent, line_total, line_total_base, line_profit, batch]
       search: [product, batch, sale_invoice]
       sort: id
       filters:
@@ -3876,30 +3890,6 @@ dashboard:
     - purchase_report
 
 watches:
-  expiring_batches:
-    table: batches
-    when: "quantity > 0 && days_to_expiry <= 90 && days_to_expiry > 0"
-    every: daily
-    to: { role: manager }
-    level: warning
-    title: "concat('Batch ', batch_no, ' expires in ', days_to_expiry, ' days')"
-    body:  "concat(quantity, ' units still in stock, worth ', stock_value, ' AFN.')"
-    link: batches
-    link_id: "id"
-    limit: 200
-
-  expired_stock:
-    table: batches
-    when: "quantity > 0 && is_expired"
-    every: daily
-    to: { role: manager }
-    level: critical
-    title: "concat('Expired batch ', batch_no, ' is still in stock')"
-    body:  "concat(quantity, ' units expired on ', expiry_date, '.')"
-    link: batches
-    link_id: "id"
-    limit: 200
-
   low_stock_products:
     table: products
     when: "active && is_low"
@@ -4041,9 +4031,9 @@ guide:
         - id: sale_invoice
           title: { en: Make a sale invoice, fa: ساختن فاکتور فروش, ps: د پلور بل جوړول }
           summary:
-            en: "Sell medicines to a customer; the batches are picked for you, earliest expiry first."
-            fa: "فروش دوا به مشتری؛ بچ‌ها خودکار انتخاب می‌شوند، اول زودترین انقضا."
-            ps: "پیرودونکي ته د درملو پلور؛ بچونه پخپله ټاکل کېږي، لومړی هغه چې ژر ختمېږي."
+            en: "Sell medicines to a customer; the stock is taken by itself."
+            fa: "فروش دوا به مشتری؛ ستاک خودکار کم می‌شود."
+            ps: "پیرودونکي ته د درملو پلور؛ ستاک پخپله کمېږي."
           pages: [sale_invoices]
           roles: [manager, data_entry]
           steps:
@@ -4053,9 +4043,9 @@ guide:
             - en: "Choose the customer, the date, **Credit** or **Cash**, and the currency. For a foreign currency, type the exchange rate."
               fa: "مشتری، تاریخ، **نسیه** یا **نقد** و ارز را انتخاب کنید. برای ارز خارجی نرخ تبادله را بنویسید."
               ps: "پیرودونکی، نېټه، **پور** یا **نغد** او اسعار وټاکئ. د بهرنیو اسعارو لپاره د تبادلې نرخ ولیکئ."
-            - en: "Add each medicine (scan or type), the units, any bonus units, the trade price and discount. The batch is chosen automatically - expired batches are never sold."
-              fa: "هر دوا (اسکن یا نوشتن)، تعداد، بونس، قیمت فروش و تخفیف را اضافه کنید. بچ خودکار انتخاب می‌شود - بچ انقضا شده هیچ‌وقت فروخته نمی‌شود."
-              ps: "هر درمل (سکن یا لیکل)، شمېر، بونس، د پلور بیه او تخفیف زیات کړئ. بچ پخپله ټاکل کېږي - تېر شوی بچ هېڅکله نه پلورل کېږي."
+            - en: "Add each medicine (scan or type), the units, any bonus units, the trade price and discount. Nothing else: the stock is taken by itself."
+              fa: "هر دوا (اسکن یا نوشتن)، تعداد، بونس، قیمت فروش و تخفیف را اضافه کنید. دیگر هیچ: ستاک خودکار کم می‌شود."
+              ps: "هر درمل (سکن یا لیکل)، شمېر، بونس، د پلور بیه او تخفیف زیات کړئ. نور هېڅ: ستاک پخپله کمېږي."
             - en: "Press **Save & Post to accounts**: the customer's account and the books are written. (**Save draft** keeps it as a draft to finish later.)"
               fa: "**ذخیره و ثبت در حسابات** را بزنید: حساب مشتری و دفاتر نوشته می‌شوند. (**ذخیره مسوده** آن را برای بعد نگه می‌دارد.)"
               ps: "**خوندي کول او په حساباتو کې ثبتول** کېکاږئ: د پیرودونکي حساب او دفترونه لیکل کېږي. (**مسوده خوندي کول** یې د وروسته لپاره ساتي.)"
@@ -4137,28 +4127,28 @@ guide:
         - id: purchase
           title: { en: Enter a purchase, fa: ثبت خرید اجناس, ps: د توکو پیرود ثبتول }
           summary:
-            en: "Goods received from a company, batch by batch, in any currency."
-            fa: "جنس دریافت شده از کمپنی، بچ به بچ، به هر ارز."
-            ps: "له کمپنۍ ترلاسه شوي توکي، بچ په بچ، په هر اسعارو."
+            en: "Goods received from a company, in any currency."
+            fa: "جنس دریافت شده از کمپنی، به هر ارز."
+            ps: "له کمپنۍ ترلاسه شوي توکي، په هر اسعارو."
           pages: [purchases]
           roles: [manager, storekeeper]
           steps:
             - en: "Open **Purchases** and press **New**. Choose the company, the date, their bill number and the currency with its rate."
               fa: "**خرید اجناس** را باز کنید و **جدید** را بزنید. کمپنی، تاریخ، شماره بل آنها و ارز با نرخ آن را تعیین کنید."
               ps: "**د توکو پیرود** پرانیزئ او **نوی** کېکاږئ. کمپنۍ، نېټه، د هغوی د بل شمېره او اسعار د نرخ سره وټاکئ."
-            - en: "For each line: the medicine (scan or type), the batch number and expiry date, cartons and loose units, bonus, cost, discount % and the trade price."
-              fa: "برای هر سطر: دوا (اسکن یا نوشتن)، شماره بچ و تاریخ انقضا، کارتن و پرچون، بونس، قیمت خرید، تخفیف ٪ و قیمت فروش."
-              ps: "د هرې کرښې لپاره: درمل (سکن یا لیکل)، د بچ شمېره او د ختمېدو نېټه، کارتن او پرچون، بونس، د پېر بیه، تخفیف ٪ او د پلور بیه."
+            - en: "For each line: the medicine (scan or type), cartons and loose units, bonus, cost, discount % and the trade price. The batch number and expiry date at the end are for the record only - leave them empty if you like."
+              fa: "برای هر سطر: دوا (اسکن یا نوشتن)، کارتن و پرچون، بونس، قیمت خرید، تخفیف ٪ و قیمت فروش. شماره بچ و تاریخ انقضا در آخر فقط برای معلومات است - می‌توانید خالی بگذارید."
+              ps: "د هرې کرښې لپاره: درمل (سکن یا لیکل)، کارتن او پرچون، بونس، د پېر بیه، تخفیف ٪ او د پلور بیه. د بچ شمېره او د ختمېدو نېټه په پای کې یوازې د معلوماتو لپاره دي - تش یې پرېښودای شئ."
             - en: "Add freight or other charges if any."
               fa: "اگر کرایه یا مصارف دیگر هست اضافه کنید."
               ps: "که کرایه یا نور لګښتونه وي زیات یې کړئ."
-            - en: "Press **Save & Post to accounts**. Saving creates the batches and stock; posting writes what you owe on the company's account. Print the **Goods Received Note**."
-              fa: "**ذخیره و ثبت در حسابات** را بزنید. ذخیره بچ‌ها و ستاک را می‌سازد؛ ثبت، بدهی شما را در حساب کمپنی می‌نویسد. **رسید ورود اجناس** را چاپ کنید."
-              ps: "**خوندي کول او په حساباتو کې ثبتول** کېکاږئ. خوندي کول بچونه او ستاک جوړوي؛ ثبتول ستاسو پور د کمپنۍ په حساب کې لیکي. **د توکو د راتلو رسید** چاپ کړئ."
+            - en: "Press **Save & Post to accounts**. Saving adds the stock; posting writes what you owe on the company's account. Print the **Goods Received Note**."
+              fa: "**ذخیره و ثبت در حسابات** را بزنید. ذخیره ستاک را اضافه می‌کند؛ ثبت، بدهی شما را در حساب کمپنی می‌نویسد. **رسید ورود اجناس** را چاپ کنید."
+              ps: "**خوندي کول او په حساباتو کې ثبتول** کېکاږئ. خوندي کول ستاک زیاتوي؛ ثبتول ستاسو پور د کمپنۍ په حساب کې لیکي. **د توکو د راتلو رسید** چاپ کړئ."
           tips:
-            - en: "A medicine scanned or picked again adds to its line; the same medicine with another batch number stays a line of its own."
-              fa: "دوایی که دوباره اسکن یا انتخاب شود به همان سطر اضافه می‌شود؛ همان دوا با شماره بچ دیگر سطر جداگانه می‌ماند."
-              ps: "هغه درمل چې بیا سکن یا وټاکل شي خپلې کرښې ته ور زیاتېږي؛ همدا درمل د بل بچ شمېرې سره جلا کرښه پاتې کېږي."
+            - en: "A medicine picked again becomes a second line with a note - press **Add to line … instead** to add it to the first. A scanned one adds to its line."
+              fa: "دوایی که دوباره انتخاب شود سطر دوم می‌شود با یک یادداشت - برای اضافه کردن به سطر اول **به ردیف … اضافه شود** را بزنید. دوای اسکن شده به سطر خودش اضافه می‌شود."
+              ps: "هغه درمل چې بیا وټاکل شي دویمه کرښه کېږي د یوې یادښت سره - لومړۍ کرښې ته د زیاتولو لپاره **… کرښې ته دې ور زیات شي** کېکاږئ. سکن شوی درمل خپلې کرښې ته ور زیاتېږي."
             - en: "Typing cartons fills in the total units from the product's pack size."
               fa: "با نوشتن کارتن، مجموع واحدها از اندازه بسته دوا پُر می‌شود."
               ps: "د کارتن په لیکلو، ټول واحدونه د درمل د بستې له اندازې ډکېږي."
@@ -4205,24 +4195,24 @@ guide:
         - id: stock_levels
           title: { en: Check stock and expiry, fa: دیدن ستاک و انقضا, ps: د ستاک او ختمېدو کتل }
           summary:
-            en: "How much of each medicine, in which batch, expiring when."
-            fa: "از هر دوا چقدر، در کدام بچ، و کی انقضا می‌شود."
-            ps: "له هر درمل څومره، په کوم بچ کې، او کله ختمېږي."
+            en: "How much of each medicine; the batch numbers and expiry dates are there for the record."
+            fa: "از هر دوا چقدر؛ شماره بچ و تاریخ انقضا برای معلومات ثبت است."
+            ps: "له هر درمل څومره؛ د بچ شمېرې او د ختمېدو نېټې د معلوماتو لپاره ثبت دي."
           pages: [products, batches, stock_ledger]
           steps:
             - en: "**Products** lists every medicine with its stock."
               fa: "**اقلام دارویی** هر دوا را با ستاک آن نشان می‌دهد."
               ps: "**درملي توکي** هر درمل د ستاک سره ښيي."
-            - en: "**Batches** shows each batch with its expiry date and the days left. Filter **Is expired** to find what can no longer be sold."
-              fa: "**بچ‌ها** هر بچ را با تاریخ انقضا و روزهای باقی‌مانده نشان می‌دهد. با فلتر انقضا شده، جنسی را که دیگر فروخته نمی‌شود پیدا کنید."
-              ps: "**بچونه** هر بچ د ختمېدو نېټې او پاتې ورځو سره ښيي. د تېر شوي فلټر سره هغه توکي ومومئ چې نور نه پلورل کېږي."
+            - en: "**Batches** shows what each purchase brought in, with the batch number and expiry date when they were written down. Nothing is blocked or warned about because of them."
+              fa: "**بچ‌ها** آنچه هر خرید آورده را با شماره بچ و تاریخ انقضا (اگر نوشته شده) نشان می‌دهد. به خاطر آن‌ها هیچ چیزی منع یا هشدار داده نمی‌شود."
+              ps: "**بچونه** هغه څه ښيي چې هر پیرود راوړي، د بچ شمېرې او د ختمېدو نېټې سره (که لیکل شوي وي). د هغوی له امله هېڅ شی نه منع کېږي او نه خبرتیا ورکول کېږي."
             - en: "**Stock ledger** lists every movement in and out, from which document."
               fa: "**دفتر ستاک** هر ورود و خروج را با سند آن نشان می‌دهد."
               ps: "**د ستاک لیجر** هره راتګ او وتنه د سند سره ښيي."
           tips:
-            - en: "The **Near Expiry and Expired Stock** report is the one to read every week."
-              fa: "گزارش **Near Expiry and Expired Stock** را هر هفته بخوانید."
-              ps: "د **Near Expiry and Expired Stock** راپور هره اونۍ ولولئ."
+            - en: "The **Near Expiry and Expired Stock** report lists the stock whose expiry date was written down, if you want to look."
+              fa: "گزارش **Near Expiry and Expired Stock** ستاکی را که تاریخ انقضای آن نوشته شده نشان می‌دهد، اگر خواستید ببینید."
+              ps: "د **Near Expiry and Expired Stock** راپور هغه ستاک ښيي چې د ختمېدو نېټه یې لیکل شوې، که مو غوښتل وګورئ."
 
         - id: stock_adjustment
           title: { en: Correct the stock, fa: تعدیل موجودی, ps: د ستاک سمول }
@@ -4236,9 +4226,9 @@ guide:
             - en: "Open **Stock adjustments** and press **New**. Choose the reason (physical count, damage, expiry write-off...)."
               fa: "**تعدیل موجودی** را باز کنید و **جدید** را بزنید. دلیل را انتخاب کنید (شمارش فزیکی، خرابی، حذف انقضا...)."
               ps: "**د ذخیرې سموون** پرانیزئ او **نوی** کېکاږئ. لامل وټاکئ (فزیکي شمېرنه، زیان، د تېرو لیکل...)."
-            - en: "For each line: the medicine, the batch (the first to expire is suggested), in or out, and the units."
-              fa: "برای هر سطر: دوا، بچ (زودترین انقضا پیشنهاد می‌شود)، ورود یا خروج، و تعداد."
-              ps: "د هرې کرښې لپاره: درمل، بچ (هغه چې ژر ختمېږي وړاندیز کېږي)، راتګ یا وتنه، او شمېر."
+            - en: "For each line: the medicine, in or out, and the units. The batch fills itself in."
+              fa: "برای هر سطر: دوا، ورود یا خروج، و تعداد. بچ خودکار پر می‌شود."
+              ps: "د هرې کرښې لپاره: درمل، راتګ یا وتنه، او شمېر. بچ پخپله ډکېږي."
             - en: "Press **Save & Post to accounts**."
               fa: "**ذخیره و ثبت در حسابات** را بزنید."
               ps: "**خوندي کول او په حساباتو کې ثبتول** کېکاږئ."

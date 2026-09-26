@@ -214,7 +214,7 @@ RATES = {"AFN": 1, "USD": 70.5, "PKR": 0.25}
 
 
 def buy(offset, supplier, lines, post=True):
-    """The owner receives a supplier's bill: every line a batch."""
+    """The owner receives a supplier's bill."""
     as_("admin")
     sup = suppliers[supplier]
     rate = RATES[sup["cur"]]
@@ -223,10 +223,14 @@ def buy(offset, supplier, lines, post=True):
         p = products[name]
         units = cartons * p["upc"]
         cost = round(p["cost"] * rng.uniform(0.96, 1.03) / rate, 4 if rate != 1 else 2)
-        body_lines.append({"product_id": p["id"], "batch_no": f"{name[:3].upper()}{rng.randint(1000, 9999)}",
-                           "expiry_date": (today + dt.timedelta(days=rng.choice([95, 240, 420, 600, 730]))).isoformat(),
-                           "cartons": cartons, "loose_units": 0, "units": units, "bonus_units": bonus,
-                           "cost_price": cost, "discount_percent": rng.choice([0, 0, 2, 3]), "trade_price": p["trade"]})
+        line = {"product_id": p["id"], "cartons": cartons, "loose_units": 0, "units": units, "bonus_units": bonus,
+                "cost_price": cost, "discount_percent": rng.choice([0, 0, 2, 3]), "trade_price": p["trade"]}
+        # Batch number and expiry are for the record: written down on some
+        # lines, left empty on others.
+        if rng.random() < 0.6:
+            line |= {"batch_no": f"{name[:3].upper()}{rng.randint(1000, 9999)}",
+                     "expiry_date": (today + dt.timedelta(days=rng.choice([95, 240, 420, 600, 730]))).isoformat()}
+        body_lines.append(line)
         stock[name] += units + bonus
     doc = create("/purchases", {"supplier_id": sup["id"], "purchase_date": day(offset), "bill_no": f"INV-{rng.randint(10000, 99999)}",
                                 "due_date": day(offset - 30), "currency": sup["cur"], "exchange_rate": rate,
