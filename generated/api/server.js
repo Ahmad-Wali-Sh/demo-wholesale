@@ -34,7 +34,6 @@ const printLayoutRoutes = require('./print-layouts.js');
 const fieldDefaultRoutes = require('./field-defaults.js');
 
 const areasRouter = require('./routes/areas.js');
-const batchesRouter = require('./routes/batches.js');
 const bookersRouter = require('./routes/bookers.js');
 const bricksRouter = require('./routes/bricks.js');
 const cashAccountsRouter = require('./routes/cash_accounts.js');
@@ -194,7 +193,6 @@ api.use('/field-defaults', fieldDefaultRoutes);
 api.use('/notifications', notificationRoutes);
 
 api.use('/areas', areasRouter);
-api.use('/batches', batchesRouter);
 api.use('/bookers', bookersRouter);
 api.use('/bricks', bricksRouter);
 api.use('/cash_accounts', cashAccountsRouter);

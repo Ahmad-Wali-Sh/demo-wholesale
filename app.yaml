@@ -2,7 +2,8 @@
 #
 # Pharmacy wholesale distribution — Afghanistan
 # Modelled on the SoftTouch distribution package: a masterfile of reference
-# lists, purchase and sales documents against batches, party ledgers with
+# lists, purchase and sales documents moving one stock figure per medicine,
+# party ledgers with
 # running balances, a cash book, loan accounts, and the transaction reports
 # a distributor reads every morning.
 #
@@ -117,13 +118,23 @@ i18n:
     "supplier_voucher_lines.payment_mode.short":     { en: "Mode",     fa: "روش",       ps: "طریقه" }
     "supplier_voucher_lines.cheque_no.short":        { en: "Cheque",   fa: "چک",        ps: "چک" }
     "stock_ledger.in_qty.short":  { en: "In",  fa: "ورود", ps: "راتګ" }
+    "view.purchases.Active":    { fa: "جاری", ps: "روان" }
+    "view.purchases.Cancelled": { fa: "لغو‌شده", ps: "لغوه شوي" }
+    "view.purchase_returns.Active":    { fa: "جاری", ps: "روان" }
+    "view.purchase_returns.Cancelled": { fa: "لغو‌شده", ps: "لغوه شوي" }
+    "view.sale_invoices.Active":    { fa: "جاری", ps: "روان" }
+    "view.sale_invoices.Cancelled": { fa: "لغو‌شده", ps: "لغوه شوي" }
+    "view.sale_returns.Active":    { fa: "جاری", ps: "روان" }
+    "view.sale_returns.Cancelled": { fa: "لغو‌شده", ps: "لغوه شوي" }
+    "view.stock_adjustments.Active":    { fa: "جاری", ps: "روان" }
+    "view.stock_adjustments.Cancelled": { fa: "لغو‌شده", ps: "لغوه شوي" }
+    "view.sale_orders.Active":    { fa: "جاری", ps: "روان" }
+    "view.sale_orders.Cancelled": { fa: "لغو‌شده", ps: "لغوه شوي" }
     "stock_ledger.out_qty.short": { en: "Out", fa: "خروج", ps: "وتنه" }
-    "batches.expiry_date.short":  { en: "Expiry", fa: "انقضا", ps: "ختمېدل" }
     "language.en": { fa: "انگلیسی", ps: "انګلیسي" }
     "language.fa": { fa: "دری", ps: "دري" }
     "language.ps": { fa: "پشتو", ps: "پښتو" }
     areas: { fa: "مناطق", ps: "سیمې" }
-    batches: { fa: "بچ‌ها", ps: "بچونه" }
     bookers: { fa: "سفارش‌گیران", ps: "فرمایش اخیستونکي" }
     bricks: { fa: "بلاک‌ها", ps: "بلاکونه" }
     cash_accounts: { fa: "حساب‌های نقدی", ps: "نغدي حسابونه" }
@@ -378,7 +389,7 @@ ui:
       tables: [purchases, purchase_returns, supplier_vouchers, suppliers]
     - label: Stock
       icon: package
-      tables: [products, batches, stock_ledger, stock_adjustments]
+      tables: [products, stock_ledger, stock_adjustments]
     - label: Accounts
       icon: calculator
       tables: [customer_ledger, supplier_ledger, cash_book, expenses, loan_accounts, loan_transactions, loan_ledger, profit_adjustments]
@@ -421,19 +432,18 @@ roles:
       cash_accounts:      { read: true }
       suppliers:          { create: true, read: true, update: true, delete: false }
       products:           { create: true, read: true, update: true, delete: false }
-      batches:            { read: true }
       customers:          { create: true, read: true, update: true, delete: false }
       sale_invoices:      { create: true, read: true, update: true, delete: true }
-      sale_orders:        { create: true, read: true, update: true, delete: false }
+      sale_orders:        { create: true, read: true, update: true, delete: true }
       sale_order_lines:   { create: true, read: true, update: true, delete: true }
       sale_invoice_lines: { create: true, read: true, update: true, delete: true }
       sale_returns:       { create: true, read: true, update: true, delete: true }
       sale_return_lines:  { create: true, read: true, update: true, delete: true }
       customer_vouchers:  { create: true, read: true, update: true, delete: false }
       customer_voucher_lines: { create: true, read: true, update: true, delete: true }
-      purchases:          { create: true, read: true, update: true, delete: false }
+      purchases:          { create: true, read: true, update: true, delete: true }
       purchase_lines:     { create: true, read: true, update: true, delete: true }
-      purchase_returns:   { create: true, read: true, update: true, delete: false }
+      purchase_returns:   { create: true, read: true, update: true, delete: true }
       purchase_return_lines: { create: true, read: true, update: true, delete: true }
       supplier_vouchers:   { create: true, read: true, update: true, delete: false }
       supplier_voucher_lines: { create: true, read: true, update: true, delete: true }
@@ -447,7 +457,7 @@ roles:
       loan_ledger:        { read: true }
       cash_book:          { read: true }
       stock_ledger:       { read: true }
-      stock_adjustments:  { create: true, read: true, update: true, delete: false }
+      stock_adjustments:  { create: true, read: true, update: true, delete: true }
       stock_adjustment_lines: { create: true, read: true, update: true, delete: true }
       users:              { read: own, update: own }
 
@@ -455,7 +465,6 @@ roles:
     tables:
       suppliers:          { read: true }
       products:           { read: true }
-      batches:            { read: true }
       customers:          { read: true }
       salesmen:           { read: true }
       bookers:            { read: true }
@@ -501,7 +510,6 @@ roles:
       products:           { read: true }
       product_categories: { read: true }
       dosage_forms:       { read: true }
-      batches:            { create: true, read: true, update: true, delete: false }
       purchases:          { create: true, read: true, update: true, delete: false }
       purchase_lines:     { create: true, read: true, update: true, delete: true }
       purchase_returns:   { create: true, read: true, update: true, delete: false }
@@ -520,7 +528,6 @@ roles:
     tables:
       suppliers:          { read: true }
       products:           { read: true }
-      batches:            { read: true }
       customers:          { create: true, read: true, update: true, delete: false }
       towns:              { read: true }
       areas:              { read: true }
@@ -823,6 +830,10 @@ tables:
       strength:         { type: string }
       pack_size:        { type: string }
       units_per_carton: { type: int, default: 1, min: 1 }
+      # The weighted average cost of the stock on hand: every posted
+      # purchase re-averages it (what was there at its old cost, plus what
+      # came in at its new one), a cancelled purchase takes its share back
+      # out. Type a starting figure for a medicine that has none yet.
       cost_price:       { type: decimal, default: 0, min: 0 }
       trade_price:      { type: decimal, default: 0, min: 0 }
       retail_price:     { type: decimal, default: 0, min: 0 }
@@ -835,13 +846,15 @@ tables:
       supplier:     { type: belongs_to, table: suppliers }
       category:    { type: belongs_to, table: product_categories }
       dosage_form: { type: belongs_to, table: dosage_forms }
-      batches:     { type: has_many, table: batches, foreign_key: product_id }
+      # Every unit that came in or went out, one row per line of a posted
+      # document. The stock IS this ledger added up: there is no second
+      # figure kept beside it that could come to disagree with it.
+      stock_ledger: { type: has_many, table: stock_ledger, foreign_key: product_id }
     computed:
-      stock:        { expr: "coalesce(sum(batches.quantity), 0)", type: decimal }
-      stock_value:  { expr: "coalesce(sum(batches.quantity), 0) * cost_price", type: decimal }
-      retail_value: { expr: "coalesce(sum(batches.quantity), 0) * trade_price", type: decimal }
-      batch_count:  { expr: "count(batches)", type: int }
-      is_low:       { expr: "coalesce(sum(batches.quantity), 0) <= min_stock", type: boolean }
+      stock:        { expr: "coalesce(sum(stock_ledger.in_qty), 0) - coalesce(sum(stock_ledger.out_qty), 0)", type: decimal }
+      stock_value:  { expr: "(coalesce(sum(stock_ledger.in_qty), 0) - coalesce(sum(stock_ledger.out_qty), 0)) * cost_price", type: decimal }
+      retail_value: { expr: "(coalesce(sum(stock_ledger.in_qty), 0) - coalesce(sum(stock_ledger.out_qty), 0)) * trade_price", type: decimal }
+      is_low:       { expr: "coalesce(sum(stock_ledger.in_qty), 0) - coalesce(sum(stock_ledger.out_qty), 0) <= min_stock", type: boolean }
       margin_percent: { expr: "trade_price > 0 ? round((trade_price - cost_price) * 100.0 / trade_price, 2) : 0", type: decimal }
     ui:
       icon: pill
@@ -860,43 +873,6 @@ tables:
         - { field: active,      type: boolean }
         - { field: narcotic,    type: boolean }
         - { field: trade_price, type: range }
-
-  # A lot of stock: what one purchase line brought in. A product's stock
-  # is the sum of its lots; selling takes from them by itself. The batch
-  # number and the expiry date are kept for the record and the expiry
-  # report only - nothing is refused or warned about because of them.
-  batches:
-    company_scoped: true
-    columns:
-      batch_no:    { type: string }
-      expiry_date: { type: date }
-      quantity:    { type: int, default: 0 }
-      # The purchase line that brought this lot in, so changing or removing
-      # that line changes this lot and no other.
-      source_line: { type: int }
-      cost_price:  { type: decimal, default: 0, min: 0 }
-      received_on: { type: date }
-      note:        { type: string }
-    relations:
-      product: { type: belongs_to, table: products }
-    computed:
-      days_to_expiry: { expr: "days_between(today(), expiry_date)", type: int }
-      is_expired:     { expr: "is_past(expiry_date)", type: boolean }
-      stock_value:    { expr: "quantity * cost_price", type: decimal }
-      lot:            { expr: "coalesce(batch_no, '—')", type: string }
-    ui:
-      icon: box
-      color: yellow
-      label: lot
-      list: [batch_no, product, expiry_date, days_to_expiry, quantity, cost_price, stock_value, is_expired]
-      search: [batch_no, product]
-      sort: expiry_date
-      filters:
-        - { field: product,     type: select }
-        - { field: batch_no,    type: contains }
-        - { field: expiry_date, type: date_range }
-        - { field: is_expired,  type: boolean }
-        - { field: quantity,    type: range }
 
   customers:
     company_scoped: true
@@ -1065,10 +1041,14 @@ tables:
       memo:       { type: string }
       in_qty:     { type: int, default: 0 }
       out_qty:    { type: int, default: 0 }
+      # What one unit is worth on the books: the purchase's net unit cost
+      # coming in, the average cost going out.
       rate:       { type: decimal, default: 0 }
+      # The document line this row is, so cancelling the document removes
+      # exactly its own rows (doc_type says which kind of line).
+      line_id:    { type: int }
     relations:
       product: { type: belongs_to, table: products }
-      batch:   { type: belongs_to, table: batches, on_delete: set_null }
     computed:
       movement: { expr: "in_qty - out_qty", type: int }
       value:    { expr: "(in_qty - out_qty) * rate", type: decimal }
@@ -1076,13 +1056,12 @@ tables:
       icon: arrows-exchange
       color: yellow
       label: doc_no
-      list: [entry_date, product, batch, doc_type, doc_no, in_qty, out_qty, movement, rate, value]
-      search: [doc_no, memo, product, batch]
+      list: [entry_date, product, doc_type, doc_no, in_qty, out_qty, movement, rate, value]
+      search: [doc_no, memo, product]
       sort: entry_date
       running: { of: movement, order: entry_date }
       filters:
         - { field: product,    type: select }
-        - { field: batch,      type: select }
         - { field: doc_type,   type: select }
         - { field: entry_date, type: date_range }
         - { field: doc_no,     type: contains }
@@ -1374,18 +1353,16 @@ tables:
 
   # What a physical count found, written down.
   #
-  # Stock moved without a document before this - a batch's quantity was
-  # edited on its own form and nothing anywhere said why, so the item's
-  # own history had a step in it that no row explained and `appgen
-  # doctor` could only report as drift. An adjustment is the document
-  # that explains the step: a reason, a date, a signature, and one line
-  # per lot.
+  # Stock never moves without a document: an adjustment is the document
+  # that explains a step in a medicine's history - a reason, a date, a
+  # signature, and one line per medicine. It is also how opening stock
+  # comes in (reason: correction, direction: increase).
   #
   # It is a run rather than a single correction because a count is: a
   # storekeeper walks a shelf and comes back with eleven discrepancies,
   # and eleven separate corrections is eleven things to approve.
   #
-  # The claim on the manufacturer is a REPORT, not a column. Every lot
+  # The claim on the manufacturer is a REPORT, not a column. Every line
   # already knows its product and every product knows its supplier, so
   # "what do we claim from Getz this quarter" is that report grouped by
   # product.supplier.name - and a supplier column here would be a second
@@ -1417,24 +1394,64 @@ tables:
       lines: stock_adjustment_lines
       header: [adjustment_date, reason, claimable, approved_by, reference, note]
       totals: [line_count, units_in, units_out, value_in, value_out, net_value]
-      line_fields: [product, batch, direction, units, cost_price, line_reason]
-      line_default:
-        batch: { rule: first_expiring, by: expiry_date, scope: product }
-    # The stock moves when the lines are saved, because by then somebody
-    # has already counted the shelf and the shelf is what it is. The
-    # BOOKS move when the document is posted, which is the same division
-    # every other document in this schema draws and for the same reason:
-    # a physical fact and an accounting entry are approved by different
-    # people.
+      line_fields: [product, direction, units, cost_price, line_reason]
+    # Stock and books move together when the adjustment is posted, like
+    # every other document: a draft is a count still being written down.
+    # A line with no cost is valued at the medicine's average cost.
     workflow:
       field: status
       locked: [posted, cancelled]              # finished: moved on by its buttons only, never edited
+      deletable: [cancelled]
       transitions:
         - { from: draft, to: posted, label: "Post to accounts", icon: check, color: green,
             guard: "line_count > 0", error: "An adjustment with no lines has nothing to post" }
         - { from: draft, to: cancelled, label: "Cancel", icon: circle-x, color: red, confirm: true }
+        - { from: posted, to: cancelled, label: "Cancel and reverse", icon: receipt-refund, color: red,
+            confirm: true, roles: [admin, manager] }
     actions:
       on_update:
+        - when: "new.status == 'posted' && old.status != 'posted' && line.direction == 'decrease'"
+          each: stock_adjustment_lines
+          guard: "line.product.stock >= line.units"
+          error: "{line.product.name}: only {line.product.stock} in stock, this adjustment takes out {line.units}"
+        - when: "new.status == 'posted' && old.status != 'posted'"
+          each: stock_adjustment_lines
+          do: update
+          table: stock_adjustment_lines
+          where: "id == line.id && cost_price == 0"
+          set:
+            cost_price: "line.product.cost_price"
+        - when: "new.status == 'posted' && old.status != 'posted'"
+          each: stock_adjustment_lines
+          do: insert
+          table: stock_ledger
+          set:
+            product_id: "line.product_id"
+            line_id:    "line.id"
+            entry_date: "new.adjustment_date"
+            doc_type:   "'adjustment'"
+            doc_no:     "new.adjustment_no"
+            memo:       "concat(new.reason, coalesce(concat(' - ', line.line_reason), ''))"
+            in_qty:     "line.in_units"
+            out_qty:    "line.out_units"
+            rate:       "line.cost_price > 0 ? line.cost_price : line.product.cost_price"
+        - when: "new.status == 'cancelled' && old.status == 'posted' && line.direction == 'increase'"
+          each: stock_adjustment_lines
+          guard: "line.product.stock >= line.units"
+          error: "{line.product.name}: only {line.product.stock} left in stock and this adjustment added {line.units} - the rest has gone out again"
+        - when: "new.status == 'cancelled' && old.status == 'posted'"
+          each: stock_adjustment_lines
+          do: delete
+          table: stock_ledger
+          where: "doc_type == 'adjustment' && line_id == line.id"
+        - when: "new.status == 'cancelled' && old.status == 'posted'"
+          do: post
+          memo: "concat('Reversal of stock adjustment ', new.adjustment_no)"
+          lines:
+            - { account: "1300", debit:  "old.value_out" }
+            - { account: "5200", credit: "old.value_out" }
+            - { account: "5200", debit:  "old.value_in" }
+            - { account: "1300", credit: "old.value_in" }
         # A shortage is stock the business no longer owns, so inventory
         # falls and the loss lands in 5200. A surplus is the mirror.
         # Both sides are written every time and one of them is zero,
@@ -1461,7 +1478,7 @@ tables:
         blocks:
           - { block: letterhead }
           - { block: meta, fields: [adjustment_no, adjustment_date, reason, status, claimable, approved_by, reference] }
-          - { block: lines, columns: [product, batch, direction, units, cost_price, line_reason], numbered: true }
+          - { block: lines, columns: [product, direction, units, cost_price, line_reason], numbered: true }
           - { block: totals, fields: [units_in, units_out, value_in, value_out, net_value] }
           - { block: notes, field: note }
           - { block: spacer, size: lg }
@@ -1473,7 +1490,7 @@ tables:
         blocks:
           - { block: letterhead }
           - { block: meta, fields: [adjustment_no, adjustment_date, reason] }
-          - { block: lines, columns: [product, batch, units], amount: false, numbered: true }
+          - { block: lines, columns: [product, units], amount: false, numbered: true }
           - { block: spacer, size: lg }
           - { block: signatures, names: [Counted by, Verified by] }
     ui:
@@ -1483,9 +1500,14 @@ tables:
       list: [adjustment_no, adjustment_date, reason, status, claimable, line_count, units_in, units_out, net_value]
       search: [adjustment_no, reference, note]
       sort: adjustment_date
+      # A cancelled document is kept for the record and counts nowhere:
+      # the list opens without them, and Cancelled shows them.
+      views:
+        - { label: Active, filter: { status: [draft, posted] }, default: true }
+        - { label: Cancelled, filter: { status: cancelled } }
       filters:
         - { field: reason,          type: select }
-        - { field: status,          type: select }
+        - { field: status,       type: multiselect }
         - { field: claimable,       type: boolean }
         - { field: approved_by,     type: select }
         - { field: adjustment_date, type: date_range }
@@ -1501,7 +1523,6 @@ tables:
     relations:
       stock_adjustment: { type: belongs_to, table: stock_adjustments }
       product:          { type: belongs_to, table: products }
-      batch:            { type: belongs_to, table: batches }
     computed:
       # Signed, so a run that finds two shortages and one surplus adds
       # up to what the count actually cost. The two one-sided figures
@@ -1512,67 +1533,16 @@ tables:
       value_in:   { expr: "direction == 'increase' ? units * cost_price : 0", type: decimal }
       value_out:  { expr: "direction == 'decrease' ? units * cost_price : 0", type: decimal }
       line_value: { expr: "direction == 'increase' ? units * cost_price : -(units * cost_price)", type: decimal }
-    actions:
-      on_create:
-        - guard: "new.units > 0"
-          error: "An adjustment line has to move at least one unit."
-        - do: update
-          table: batches
-          where: "id == new.batch_id"
-          set:
-            quantity: "quantity + (new.direction == 'increase' ? new.units : -new.units)"
-        - do: insert
-          table: stock_ledger
-          set:
-            product_id: "new.product_id"
-            batch_id:   "new.batch_id"
-            entry_date: "stock_adjustment.adjustment_date"
-            doc_type:   "'adjustment'"
-            doc_no:     "stock_adjustment.adjustment_no"
-            memo:       "concat(stock_adjustment.reason, coalesce(concat(' - ', new.line_reason), ''))"
-            in_qty:     "new.direction == 'increase' ? new.units : 0"
-            out_qty:    "new.direction == 'decrease' ? new.units : 0"
-            rate:       "new.cost_price"
-      on_update:
-        - do: update
-          table: batches
-          where: "id == old.batch_id"
-          set:
-            quantity: "quantity - (old.direction == 'increase' ? old.units : -old.units)"
-        - do: update
-          table: batches
-          where: "id == new.batch_id"
-          set:
-            quantity: "quantity + (new.direction == 'increase' ? new.units : -new.units)"
-      on_delete:
-        - do: update
-          table: batches
-          where: "id == old.batch_id"
-          set:
-            quantity: "quantity - (old.direction == 'increase' ? old.units : -old.units)"
-        - do: insert
-          table: stock_ledger
-          set:
-            product_id: "old.product_id"
-            batch_id:   "old.batch_id"
-            entry_date: "today()"
-            doc_type:   "'adjustment'"
-            doc_no:     "'SA line removed'"
-            memo:       "'Stock adjustment line removed'"
-            in_qty:     "old.direction == 'decrease' ? old.units : 0"
-            out_qty:    "old.direction == 'increase' ? old.units : 0"
-            rate:       "old.cost_price"
     ui:
       icon: list-details
       color: orange
       label: id
-      list: [stock_adjustment, product, batch, direction, units, cost_price, line_value, line_reason]
-      search: [line_reason, product, batch]
+      list: [stock_adjustment, product, direction, units, cost_price, line_value, line_reason]
+      search: [line_reason, product]
       sort: id
       filters:
         - { field: stock_adjustment, type: select }
         - { field: product,          type: select }
-        - { field: batch,            type: select }
         - { field: direction,        type: select }
         - { field: units,            type: range }
 
@@ -1665,7 +1635,8 @@ tables:
       header: [supplier, purchase_date, bill_no, due_date, currency, exchange_rate, special_discount, freight, other_charges, note]
       totals: [gross_total, net_total, gross_total_base, net_total_base, discount_value, bonus_value, item_count, total_units, total_bonus]
       # The batch number and expiry come last and may stay empty: they are
-      # for the record, not for the stock.
+      # for the record (the expiry report), not for the stock - stock is one
+      # figure per medicine.
       line_fields: [product, cartons, loose_units, bonus_units, cost_price, discount_percent, trade_price, batch_no, expiry_date]
       line_total: line_total
       scan: { field: product, by: barcode }
@@ -1673,9 +1644,15 @@ tables:
       # it to the first; the same medicine with the same batch number is
       # "the same", and its cartons, loose and bonus units are what adds up.
       merge_lines: { by: [product, batch_no], add: [cartons, loose_units, bonus_units] }
+    # A draft moves nothing. Posting brings the goods into stock and
+    # re-averages each medicine's cost; cancelling takes both back out and
+    # removes the purchase's rows from the stock and supplier ledgers, so a
+    # cancelled bill is kept here for the record and counts nowhere else.
+    # It is refused while the goods it brought in are already sold.
     workflow:
       field: status
       locked: [posted, cancelled]              # finished: moved on by its buttons only, never edited
+      deletable: [cancelled]                   # gave everything back: keep it or throw it away
       transitions:
         - { from: draft,  to: posted, label: "Post to accounts", icon: check, color: green,
             guard: "net_total_base > 0",
@@ -1691,6 +1668,34 @@ tables:
           where: "id == new.id"
           set:
             posted_total: "new.net_total_base"
+        - when: "new.status == 'posted' && old.status != 'posted'"
+          each: purchase_lines
+          do: update
+          table: products
+          where: "id == line.product_id"
+          set:
+            cost_price: "line.product.stock + line.received_units > 0 ? round((line.product.stock * cost_price + line.line_total_base) / (line.product.stock + line.received_units), 4) : cost_price"
+        - when: "new.status == 'posted' && old.status != 'posted'"
+          each: purchase_lines
+          do: update
+          table: products
+          where: "id == line.product_id && line.trade_price > 0"
+          set:
+            trade_price: "line.trade_price"
+        - when: "new.status == 'posted' && old.status != 'posted'"
+          each: purchase_lines
+          do: insert
+          table: stock_ledger
+          set:
+            product_id: "line.product_id"
+            line_id:    "line.id"
+            entry_date: "new.purchase_date"
+            doc_type:   "'purchase'"
+            doc_no:     "new.purchase_no"
+            memo:       "concat('Purchase ', new.purchase_no)"
+            in_qty:     "line.received_units"
+            out_qty:    "0"
+            rate:       "line.net_unit_cost_base"
         - when: "new.status == 'posted' && old.status != 'posted'"
           do: insert
           table: supplier_ledger
@@ -1709,16 +1714,25 @@ tables:
             - { account: "1300", debit:  "new.net_total_base" }
             - { account: "2000", credit: "new.net_total_base" }
         - when: "new.status == 'cancelled' && old.status == 'posted'"
-          do: insert
-          table: supplier_ledger
+          each: purchase_lines
+          guard: "line.product.stock >= line.received_units"
+          error: "{line.product.name}: only {line.product.stock} left in stock and this purchase brought in {line.received_units} - the rest is already sold. Return or cancel those sales first."
+        - when: "new.status == 'cancelled' && old.status == 'posted'"
+          each: purchase_lines
+          do: update
+          table: products
+          where: "id == line.product_id"
           set:
-            supplier_id: "new.supplier_id"
-            entry_date: "today()"
-            doc_type:   "'adjustment'"
-            doc_no:     "new.purchase_no"
-            memo:       "concat('Cancelled purchase ', new.purchase_no)"
-            debit:      "old.posted_total"
-            credit:     "0"
+            cost_price: "line.product.stock - line.received_units > 0 && line.product.stock * cost_price - line.line_total_base > 0 ? round((line.product.stock * cost_price - line.line_total_base) / (line.product.stock - line.received_units), 4) : cost_price"
+        - when: "new.status == 'cancelled' && old.status == 'posted'"
+          each: purchase_lines
+          do: delete
+          table: stock_ledger
+          where: "doc_type == 'purchase' && line_id == line.id"
+        - when: "new.status == 'cancelled' && old.status == 'posted'"
+          do: delete
+          table: supplier_ledger
+          where: "supplier_id == new.supplier_id && doc_type == 'purchase' && doc_no == new.purchase_no"
         - when: "new.status == 'cancelled' && old.status == 'posted'"
           do: post
           memo: "concat('Reversal of purchase ', new.purchase_no)"
@@ -1754,9 +1768,14 @@ tables:
       list: [purchase_no, purchase_date, supplier, bill_no, currency, net_total, net_total_base, item_count, status]
       search: [purchase_no, bill_no, note, supplier]
       sort: purchase_date
+      # A cancelled document is kept for the record and counts nowhere:
+      # the list opens without them, and Cancelled shows them.
+      views:
+        - { label: Active, filter: { status: [draft, posted] }, default: true }
+        - { label: Cancelled, filter: { status: cancelled } }
       filters:
         - { field: supplier,       type: select }
-        - { field: status,        type: select }
+        - { field: status,       type: multiselect }
         - { field: currency,      type: select }
         - { field: purchase_date, type: date_range }
         - { field: due_date,      type: date_range }
@@ -1796,64 +1815,7 @@ tables:
       bonus_value:          { expr: "bonus_units * cost_price", type: decimal }
       bonus_value_base:     { expr: "bonus_units * cost_price_base", type: decimal }
       net_unit_cost_base:   { expr: "(units + bonus_units) > 0 ? round(units * cost_price_base * (1 - discount_percent / 100.0) / (units + bonus_units), 4) : 0", type: decimal }
-    actions:
-      on_create:
-        - do: insert
-          table: batches
-          as: batch
-          set:
-            product_id:  "new.product_id"
-            batch_no:    "new.batch_no"
-            expiry_date: "new.expiry_date"
-            source_line: "new.id"
-            quantity:    "new.units + new.bonus_units"
-            cost_price:  "new.cost_price_base"
-            received_on: "purchase.purchase_date"
-            note:        "concat('From ', purchase.purchase_no)"
-        - do: insert
-          table: stock_ledger
-          set:
-            product_id: "new.product_id"
-            batch_id:   "batch.id"
-            entry_date: "purchase.purchase_date"
-            doc_type:   "'purchase'"
-            doc_no:     "purchase.purchase_no"
-            memo:       "concat('Purchase ', purchase.purchase_no)"
-            in_qty:     "new.units + new.bonus_units"
-            out_qty:    "0"
-            rate:       "new.cost_price_base"
-        - do: update
-          table: products
-          where: "id == new.product_id"
-          set:
-            cost_price:  "new.cost_price_base > 0 ? new.cost_price_base : cost_price"
-            trade_price: "new.trade_price > 0 ? new.trade_price : trade_price"
-      on_update:
-        - do: update
-          table: batches
-          where: "source_line == new.id"
-          set:
-            product_id:  "new.product_id"
-            batch_no:    "new.batch_no"
-            expiry_date: "new.expiry_date"
-            quantity:    "quantity - old.units - old.bonus_units + new.units + new.bonus_units"
-      on_delete:
-        - do: update
-          table: batches
-          where: "source_line == old.id"
-          set:
-            quantity: "quantity - old.units - old.bonus_units"
-        - do: insert
-          table: stock_ledger
-          set:
-            product_id: "old.product_id"
-            entry_date: "today()"
-            doc_type:   "'adjustment'"
-            doc_no:     "purchase.purchase_no"
-            memo:       "'Purchase line removed'"
-            in_qty:     "0"
-            out_qty:    "old.units + old.bonus_units"
-            rate:       "old.cost_price_base"
+      days_to_expiry:       { expr: "days_between(today(), expiry_date)", type: int }
     ui:
       icon: list-details
       color: indigo
@@ -1895,19 +1857,10 @@ tables:
       totals: [net_total, net_total_base, item_count, total_units]
       line_fields: [product, units, cost_price, line_reason]
       line_total: line_total
-      # Goods going back to the supplier come off our own lots, so this
-      # is an allocation and not a choice - but NOT skip_expired: an
-      # expired lot is the most likely thing a wholesaler is returning.
-      allocate:
-        from: batch
-        quantity: units
-        available: quantity
-        order: expiry_date
-        scope: product
-        carry: { cost_price: cost_price }
     workflow:
       field: status
       locked: [posted, cancelled]              # finished: moved on by its buttons only, never edited
+      deletable: [cancelled]
       transitions:
         - { from: draft,  to: posted, label: "Post to accounts", icon: check, color: green,
             guard: "net_total_base > 0", error: "A return with no value cannot be posted" }
@@ -1922,6 +1875,24 @@ tables:
           where: "id == new.id"
           set:
             posted_total: "new.net_total_base"
+        - when: "new.status == 'posted' && old.status != 'posted'"
+          each: purchase_return_lines
+          guard: "line.product.stock >= line.units"
+          error: "{line.product.name}: only {line.product.stock} in stock, this return sends back {line.units}"
+        - when: "new.status == 'posted' && old.status != 'posted'"
+          each: purchase_return_lines
+          do: insert
+          table: stock_ledger
+          set:
+            product_id: "line.product_id"
+            line_id:    "line.id"
+            entry_date: "new.return_date"
+            doc_type:   "'purchase_return'"
+            doc_no:     "new.return_no"
+            memo:       "coalesce(line.line_reason, concat('Purchase return ', new.return_no))"
+            in_qty:     "0"
+            out_qty:    "line.units"
+            rate:       "line.product.cost_price"
         - when: "new.status == 'posted' && old.status != 'posted'"
           do: insert
           table: supplier_ledger
@@ -1940,6 +1911,15 @@ tables:
             - { account: "2000", debit:  "new.net_total_base" }
             - { account: "1300", credit: "new.net_total_base" }
         - when: "new.status == 'cancelled' && old.status == 'posted'"
+          each: purchase_return_lines
+          do: delete
+          table: stock_ledger
+          where: "doc_type == 'purchase_return' && line_id == line.id"
+        - when: "new.status == 'cancelled' && old.status == 'posted'"
+          do: delete
+          table: supplier_ledger
+          where: "supplier_id == new.supplier_id && doc_type == 'purchase_return' && doc_no == new.return_no"
+        - when: "new.status == 'cancelled' && old.status == 'posted'"
           do: post
           memo: "concat('Reversal of purchase return ', new.return_no)"
           lines:
@@ -1951,7 +1931,7 @@ tables:
         blocks:
           - { block: letterhead }
           - { block: meta, fields: [return_no, return_date, supplier, reason, currency, exchange_rate] }
-          - { block: lines, columns: [product, batch, units, cost_price], numbered: true }
+          - { block: lines, columns: [product, units, cost_price], numbered: true }
           - { block: totals, fields: [net_total, net_total_base, total_units] }
           - { block: amount_in_words, of: net_total_base }
           - { block: notes, field: note }
@@ -1964,9 +1944,14 @@ tables:
       list: [return_no, return_date, supplier, reason, currency, net_total, net_total_base, item_count, status]
       search: [return_no, note, supplier]
       sort: return_date
+      # A cancelled document is kept for the record and counts nowhere:
+      # the list opens without them, and Cancelled shows them.
+      views:
+        - { label: Active, filter: { status: [draft, posted] }, default: true }
+        - { label: Cancelled, filter: { status: cancelled } }
       filters:
         - { field: supplier,      type: select }
-        - { field: status,       type: select }
+        - { field: status,       type: multiselect }
         - { field: reason,       type: select }
         - { field: currency,     type: select }
         - { field: return_date,  type: date_range }
@@ -1983,71 +1968,19 @@ tables:
     relations:
       purchase_return: { type: belongs_to, table: purchase_returns }
       product:         { type: belongs_to, table: products }
-      batch:           { type: belongs_to, table: batches }
     computed:
       line_total:      { expr: "units * cost_price", type: decimal }
       line_total_base: { expr: "units * cost_price_base", type: decimal }
-    actions:
-      on_create:
-        - guard: "new.units <= batch.quantity"
-          error: "The batch does not hold that many units"
-        - do: update
-          table: batches
-          where: "id == new.batch_id"
-          set:
-            quantity: "quantity - new.units"
-        - do: insert
-          table: stock_ledger
-          set:
-            product_id: "new.product_id"
-            batch_id:   "new.batch_id"
-            entry_date: "purchase_return.return_date"
-            doc_type:   "'purchase_return'"
-            doc_no:     "purchase_return.return_no"
-            memo:       "new.line_reason"
-            in_qty:     "0"
-            out_qty:    "new.units"
-            rate:       "new.cost_price_base"
-      on_update:
-        - do: update
-          table: batches
-          where: "id == old.batch_id"
-          set:
-            quantity: "quantity + old.units"
-        - do: update
-          table: batches
-          where: "id == new.batch_id"
-          set:
-            quantity: "quantity - new.units"
-      on_delete:
-        - do: update
-          table: batches
-          where: "id == old.batch_id"
-          set:
-            quantity: "quantity + old.units"
-        - do: insert
-          table: stock_ledger
-          set:
-            product_id: "old.product_id"
-            batch_id:   "old.batch_id"
-            entry_date: "today()"
-            doc_type:   "'adjustment'"
-            doc_no:     "'PRN line removed'"
-            memo:       "'Purchase return line removed'"
-            in_qty:     "old.units"
-            out_qty:    "0"
-            rate:       "old.cost_price_base"
     ui:
       icon: list-details
       color: orange
       label: id
-      list: [purchase_return, product, batch, units, cost_price, line_total, line_total_base, line_reason]
-      search: [product, batch, line_reason]
+      list: [purchase_return, product, units, cost_price, line_total, line_total_base, line_reason]
+      search: [product, line_reason]
       sort: id
       filters:
         - { field: purchase_return, type: select }
         - { field: product,         type: select }
-        - { field: batch,           type: select }
 
   # A payment run. The same shape as a receipt run and for the same
   # reason: the office settles six manufacturers out of one cash box on
@@ -2207,7 +2140,7 @@ tables:
         - { field: amount_base,      type: range }
 
   # The booking. A booker walks the bazaar and writes down what each
-  # shop wants; the office picks the stock, chooses the lots and turns
+  # shop wants; the office checks the stock and turns
   # the sheet into an invoice.
   #
   # Without it the `bookers` table was a name on an invoice and nothing
@@ -2253,6 +2186,7 @@ tables:
     workflow:
       field: status
       locked: [invoiced, cancelled]              # finished: moved on by its buttons only, never edited
+      deletable: [cancelled]
       transitions:
         - { from: draft,     to: confirmed, label: "Confirm", icon: check, color: green,
             guard: "item_count > 0", error: "An order with no lines cannot be confirmed" }
@@ -2262,7 +2196,7 @@ tables:
     convert:
       # Through the invoice's own new-record screen, so what arrives is
       # an unsaved invoice somebody looks at before committing - with
-      # the lots still to be chosen, which is exactly the work the
+      # the stock still to be checked, which is exactly the work the
       # office does between a booking and a delivery.
       - to: sale_invoices
         label: "Invoice this order"
@@ -2295,6 +2229,11 @@ tables:
       list: [order_no, order_date, required_by, customer, salesman, booker, status, item_count, total_units, net_total, is_overdue]
       search: [order_no, customer, note]
       sort: order_date
+      # A cancelled document is kept for the record and counts nowhere:
+      # the list opens without them, and Cancelled shows them.
+      views:
+        - { label: Active, filter: { status: [draft, confirmed, invoiced] }, default: true }
+        - { label: Cancelled, filter: { status: cancelled } }
       filters:
         - { field: customer,    type: select }
         - { field: salesman,    type: select }
@@ -2346,6 +2285,9 @@ tables:
       order_no:         { type: string }
       status:           { type: enum, values: [draft, posted, delivered, cancelled], default: draft, required: true }
       posted_total:     { type: decimal, default: 0 }
+      # The cost of the goods as posted, so cancelling takes back exactly
+      # what posting put into cost of sales.
+      posted_cost:      { type: decimal, default: 0 }
       note:             { type: text }
     relations:
       customer:           { type: belongs_to, table: customers }
@@ -2381,28 +2323,13 @@ tables:
       line_fields: [product, units, bonus_units, trade_price, discount_percent]
       line_total: line_total
       scan: { field: product, by: barcode }
-      # Nobody selling picks a lot. The batch cell is gone from the grid
-      # and the server fills it in, oldest expiry first, inside the
-      # same transaction as the write - so 500 units out of lots of 300
-      # and 200 becomes two lines instead of a refusal, and the lot the
-      # operator is offered is the lot that is actually on the shelf at
-      # the moment they press save.
-      #
-      # The free units come out of the same lot they are issued from,
-      # which is what the line's own guard checks next; and the cost is
-      # taken off the lot rather than typed, so the profit on the
-      # invoice is the profit on the goods.
-      allocate:
-        from: batch
-        quantity: units
-        also: bonus_units
-        available: quantity
-        order: expiry_date
-        scope: product
-        carry: { cost_price: cost_price }
+      # The same medicine twice is one line: its units and its free units
+      # add up.
+      merge_lines: { by: [product], add: [units, bonus_units] }
     workflow:
       field: status
       locked: [posted, delivered, cancelled]              # finished: moved on by its buttons only, never edited
+      deletable: [cancelled]
       transitions:
         - { from: draft,   to: posted, label: "Post to accounts", icon: check, color: green,
             guard: "net_total_base > 0", error: "An invoice with no value cannot be posted" }
@@ -2417,15 +2344,45 @@ tables:
         label: "Raise a sale return"
         icon: receipt-refund
         fields: { customer: customer, sale_invoice: id, currency: currency, exchange_rate: exchange_rate }
-        lines:  { product: product, batch: batch, units: units, trade_price: trade_price }
+        lines:  { product: product, units: units, trade_price: trade_price }
+    # Posting takes the goods out of stock - refused, naming the medicine,
+    # when there is not enough - and fixes each line's cost at the average
+    # cost of the moment. Cancelling puts the goods back and removes the
+    # invoice from the stock and customer ledgers.
     actions:
       on_update:
+        - when: "new.status == 'posted' && old.status != 'posted'"
+          each: sale_invoice_lines
+          guard: "line.product.stock >= line.issued_units"
+          error: "Not enough {line.product.name} in stock: {line.product.stock} left, this invoice needs {line.issued_units}"
+        - when: "new.status == 'posted' && old.status != 'posted'"
+          each: sale_invoice_lines
+          do: update
+          table: sale_invoice_lines
+          where: "id == line.id"
+          set:
+            cost_price: "line.product.cost_price"
+        - when: "new.status == 'posted' && old.status != 'posted'"
+          each: sale_invoice_lines
+          do: insert
+          table: stock_ledger
+          set:
+            product_id: "line.product_id"
+            line_id:    "line.id"
+            entry_date: "new.invoice_date"
+            doc_type:   "'sale'"
+            doc_no:     "new.invoice_no"
+            memo:       "concat('Sale ', new.invoice_no)"
+            in_qty:     "0"
+            out_qty:    "line.issued_units"
+            rate:       "line.product.cost_price"
         - when: "new.status == 'posted' && old.status != 'posted'"
           do: update
           table: sale_invoices
           where: "id == new.id"
           set:
             posted_total: "new.net_total_base"
+            posted_cost:  "new.total_cost"
         - when: "new.status == 'posted' && old.status != 'posted'"
           do: insert
           table: customer_ledger
@@ -2446,22 +2403,29 @@ tables:
             - { account: "5000", debit:  "new.total_cost" }
             - { account: "1300", credit: "new.total_cost" }
         - when: "new.status == 'cancelled' && old.status != 'cancelled' && old.status != 'draft'"
-          do: insert
-          table: customer_ledger
+          each: sale_invoice_lines
+          do: update
+          table: products
+          where: "id == line.product_id"
           set:
-            customer_id: "new.customer_id"
-            entry_date:  "today()"
-            doc_type:    "'adjustment'"
-            doc_no:      "new.invoice_no"
-            memo:        "concat('Cancelled invoice ', new.invoice_no)"
-            debit:       "0"
-            credit:      "old.posted_total"
+            cost_price: "line.product.stock + line.issued_units > 0 ? round((line.product.stock * cost_price + line.issued_units * line.cost_price) / (line.product.stock + line.issued_units), 4) : cost_price"
+        - when: "new.status == 'cancelled' && old.status != 'cancelled' && old.status != 'draft'"
+          each: sale_invoice_lines
+          do: delete
+          table: stock_ledger
+          where: "doc_type == 'sale' && line_id == line.id"
+        - when: "new.status == 'cancelled' && old.status != 'cancelled' && old.status != 'draft'"
+          do: delete
+          table: customer_ledger
+          where: "customer_id == new.customer_id && doc_type == 'sale_invoice' && doc_no == new.invoice_no"
         - when: "new.status == 'cancelled' && old.status != 'cancelled' && old.status != 'draft'"
           do: post
           memo: "concat('Reversal of sale invoice ', new.invoice_no)"
           lines:
             - { account: "4000", debit:  "old.posted_total" }
             - { account: "1200", credit: "old.posted_total" }
+            - { account: "1300", debit:  "old.posted_cost" }
+            - { account: "5000", credit: "old.posted_cost" }
         - when: "new.status == 'posted' && old.status != 'posted' && customer.credit_limit > 0 && new.net_total_base > customer.credit_limit"
           do: notify
           to: { role: manager }
@@ -2511,11 +2475,16 @@ tables:
       list: [invoice_no, invoice_date, customer, salesman, booker, payment_type, currency, net_total, net_total_base, gross_profit, status]
       search: [invoice_no, order_no, note, customer, salesman, booker]
       sort: invoice_date
+      # A cancelled document is kept for the record and counts nowhere:
+      # the list opens without them, and Cancelled shows them.
+      views:
+        - { label: Active, filter: { status: [draft, posted, delivered] }, default: true }
+        - { label: Cancelled, filter: { status: cancelled } }
       filters:
         - { field: customer,     type: select }
         - { field: salesman,     type: select }
         - { field: booker,       type: select }
-        - { field: status,       type: select }
+        - { field: status,       type: multiselect }
         - { field: payment_type, type: select }
         - { field: currency,     type: select }
         - { field: invoice_date, type: date_range }
@@ -2535,7 +2504,6 @@ tables:
     relations:
       sale_invoice: { type: belongs_to, table: sale_invoices }
       product:      { type: belongs_to, table: products }
-      batch:        { type: belongs_to, table: batches }
     computed:
       line_total:      { expr: "units * trade_price * (1 - discount_percent / 100.0)", type: decimal }
       line_total_base: { expr: "units * trade_price_base * (1 - discount_percent / 100.0)", type: decimal }
@@ -2549,67 +2517,16 @@ tables:
       line_cost:       { expr: "(units + bonus_units) * cost_price", type: decimal }
       line_profit:     { expr: "units * trade_price_base * (1 - discount_percent / 100.0) - (units + bonus_units) * cost_price", type: decimal }
       net_unit_price_base: { expr: "(units + bonus_units) > 0 ? round(units * trade_price_base * (1 - discount_percent / 100.0) / (units + bonus_units), 4) : 0", type: decimal }
-    actions:
-      on_create:
-        - guard: "new.units + new.bonus_units <= batch.quantity"
-          error: "Not enough stock of this medicine"
-        - do: update
-          table: batches
-          where: "id == new.batch_id"
-          set:
-            quantity: "quantity - new.units - new.bonus_units"
-        - do: insert
-          table: stock_ledger
-          set:
-            product_id: "new.product_id"
-            batch_id:   "new.batch_id"
-            entry_date: "sale_invoice.invoice_date"
-            doc_type:   "'sale'"
-            doc_no:     "sale_invoice.invoice_no"
-            memo:       "'Sale'"
-            in_qty:     "0"
-            out_qty:    "new.units + new.bonus_units"
-            rate:       "new.trade_price_base"
-      on_update:
-        - do: update
-          table: batches
-          where: "id == old.batch_id"
-          set:
-            quantity: "quantity + old.units + old.bonus_units"
-        - do: update
-          table: batches
-          where: "id == new.batch_id"
-          set:
-            quantity: "quantity - new.units - new.bonus_units"
-      on_delete:
-        - do: update
-          table: batches
-          where: "id == old.batch_id"
-          set:
-            quantity: "quantity + old.units + old.bonus_units"
-        - do: insert
-          table: stock_ledger
-          set:
-            product_id: "old.product_id"
-            batch_id:   "old.batch_id"
-            entry_date: "today()"
-            doc_type:   "'adjustment'"
-            doc_no:     "'SI line removed'"
-            memo:       "'Sale invoice line removed'"
-            in_qty:     "old.units + old.bonus_units"
-            out_qty:    "0"
-            rate:       "old.trade_price_base"
     ui:
       icon: list-details
       color: cyan
       label: id
-      list: [sale_invoice, product, units, bonus_units, trade_price, discount_percent, line_total, line_total_base, line_profit, batch]
-      search: [product, batch, sale_invoice]
+      list: [sale_invoice, product, units, bonus_units, trade_price, discount_percent, line_total, line_total_base, line_profit]
+      search: [product, sale_invoice]
       sort: id
       filters:
         - { field: sale_invoice, type: select }
         - { field: product,      type: select }
-        - { field: batch,        type: select }
         - { field: units,        type: range }
         - { field: discount_percent, type: range }
 
@@ -2625,6 +2542,7 @@ tables:
       reason:        { type: enum, values: [expiry, damage, wrong_supply, over_supply, quality, customer_request, other], default: other, required: true }
       status:        { type: enum, values: [draft, posted, cancelled], default: draft, required: true }
       posted_total:  { type: decimal, default: 0 }
+      posted_cost:   { type: decimal, default: 0 }
       note:          { type: text }
     relations:
       customer:          { type: belongs_to, table: customers }
@@ -2641,13 +2559,14 @@ tables:
       lines: sale_return_lines
       header: [customer, sale_invoice, return_date, salesman, currency, exchange_rate, reason, note]
       totals: [net_total, net_total_base, item_count, total_units]
-      line_fields: [product, batch, units, trade_price, line_reason]
+      # "Back to stock" off for goods that came back unsellable: the
+      # customer is still credited, the shelf does not grow.
+      line_fields: [product, units, trade_price, restock, line_reason]
       line_total: line_total
-      line_default:
-        batch: { rule: first_expiring, by: expiry_date, scope: product }
     workflow:
       field: status
       locked: [posted, cancelled]              # finished: moved on by its buttons only, never edited
+      deletable: [cancelled]
       transitions:
         - { from: draft,  to: posted, label: "Post to accounts", icon: check, color: green,
             guard: "net_total_base > 0", error: "A return with no value cannot be posted" }
@@ -2662,6 +2581,33 @@ tables:
           where: "id == new.id"
           set:
             posted_total: "new.net_total_base"
+        - when: "new.status == 'posted' && old.status != 'posted'"
+          each: sale_return_lines
+          do: update
+          table: sale_return_lines
+          where: "id == line.id && cost_price == 0"
+          set:
+            cost_price: "line.product.cost_price"
+        - when: "new.status == 'posted' && old.status != 'posted' && line.restock"
+          each: sale_return_lines
+          do: insert
+          table: stock_ledger
+          set:
+            product_id: "line.product_id"
+            line_id:    "line.id"
+            entry_date: "new.return_date"
+            doc_type:   "'sale_return'"
+            doc_no:     "new.return_no"
+            memo:       "coalesce(line.line_reason, concat('Sale return ', new.return_no))"
+            in_qty:     "line.units"
+            out_qty:    "0"
+            rate:       "line.cost_price > 0 ? line.cost_price : line.product.cost_price"
+        - when: "new.status == 'posted' && old.status != 'posted'"
+          do: update
+          table: sale_returns
+          where: "id == new.id"
+          set:
+            posted_cost: "new.total_cost"
         - when: "new.status == 'posted' && old.status != 'posted'"
           do: insert
           table: customer_ledger
@@ -2681,30 +2627,34 @@ tables:
             - { account: "1200", credit: "new.net_total_base" }
             - { account: "1300", debit:  "new.total_cost" }
             - { account: "5000", credit: "new.total_cost" }
+        - when: "new.status == 'cancelled' && old.status == 'posted' && line.restock"
+          each: sale_return_lines
+          guard: "line.product.stock >= line.units"
+          error: "{line.product.name}: only {line.product.stock} left in stock and this return put back {line.units} - the rest has gone out again"
         - when: "new.status == 'cancelled' && old.status == 'posted'"
-          do: insert
+          each: sale_return_lines
+          do: delete
+          table: stock_ledger
+          where: "doc_type == 'sale_return' && line_id == line.id"
+        - when: "new.status == 'cancelled' && old.status == 'posted'"
+          do: delete
           table: customer_ledger
-          set:
-            customer_id: "new.customer_id"
-            entry_date:  "today()"
-            doc_type:    "'adjustment'"
-            doc_no:      "new.return_no"
-            memo:        "concat('Cancelled sale return ', new.return_no)"
-            debit:       "old.posted_total"
-            credit:      "0"
+          where: "customer_id == new.customer_id && doc_type == 'sale_return' && doc_no == new.return_no"
         - when: "new.status == 'cancelled' && old.status == 'posted'"
           do: post
           memo: "concat('Reversal of sale return ', new.return_no)"
           lines:
             - { account: "1200", debit:  "old.posted_total" }
             - { account: "4100", credit: "old.posted_total" }
+            - { account: "5000", debit:  "old.posted_cost" }
+            - { account: "1300", credit: "old.posted_cost" }
     print:
       credit_note:
         title: "Credit Note - Sale Return"
         blocks:
           - { block: letterhead }
           - { block: meta, fields: [return_no, return_date, customer, sale_invoice, salesman, reason, currency, exchange_rate] }
-          - { block: lines, columns: [product, batch, units, trade_price], numbered: true }
+          - { block: lines, columns: [product, units, trade_price], numbered: true }
           - { block: totals, fields: [net_total, net_total_base, total_units] }
           - { block: amount_in_words, of: net_total_base }
           - { block: notes, field: note }
@@ -2717,10 +2667,15 @@ tables:
       list: [return_no, return_date, customer, sale_invoice, salesman, reason, currency, net_total, net_total_base, status]
       search: [return_no, note, customer, sale_invoice]
       sort: return_date
+      # A cancelled document is kept for the record and counts nowhere:
+      # the list opens without them, and Cancelled shows them.
+      views:
+        - { label: Active, filter: { status: [draft, posted] }, default: true }
+        - { label: Cancelled, filter: { status: cancelled } }
       filters:
         - { field: customer,    type: select }
         - { field: salesman,    type: select }
-        - { field: status,      type: select }
+        - { field: status,       type: multiselect }
         - { field: reason,      type: select }
         - { field: currency,    type: select }
         - { field: return_date, type: date_range }
@@ -2739,70 +2694,21 @@ tables:
     relations:
       sale_return: { type: belongs_to, table: sale_returns }
       product:     { type: belongs_to, table: products }
-      batch:       { type: belongs_to, table: batches }
     computed:
       line_total:      { expr: "units * trade_price", type: decimal }
       line_total_base: { expr: "units * trade_price_base", type: decimal }
-      line_cost:       { expr: "units * cost_price", type: decimal }
-    actions:
-      on_create:
-        - do: update
-          table: batches
-          where: "id == new.batch_id"
-          set:
-            quantity: "quantity + new.units"
-        - do: insert
-          table: stock_ledger
-          set:
-            product_id: "new.product_id"
-            batch_id:   "new.batch_id"
-            entry_date: "sale_return.return_date"
-            doc_type:   "'sale_return'"
-            doc_no:     "sale_return.return_no"
-            memo:       "new.line_reason"
-            in_qty:     "new.units"
-            out_qty:    "0"
-            rate:       "new.trade_price_base"
-      on_update:
-        - do: update
-          table: batches
-          where: "id == old.batch_id"
-          set:
-            quantity: "quantity - old.units"
-        - do: update
-          table: batches
-          where: "id == new.batch_id"
-          set:
-            quantity: "quantity + new.units"
-      on_delete:
-        - do: update
-          table: batches
-          where: "id == old.batch_id"
-          set:
-            quantity: "quantity - old.units"
-        - do: insert
-          table: stock_ledger
-          set:
-            product_id: "old.product_id"
-            batch_id:   "old.batch_id"
-            entry_date: "today()"
-            doc_type:   "'adjustment'"
-            doc_no:     "'SRN line removed'"
-            memo:       "'Sale return line removed'"
-            in_qty:     "0"
-            out_qty:    "old.units"
-            rate:       "old.trade_price_base"
+      # Only what went back on the shelf is stock again.
+      line_cost:       { expr: "restock ? units * cost_price : 0", type: decimal }
     ui:
       icon: list-details
       color: pink
       label: id
-      list: [sale_return, product, batch, units, trade_price, line_total, line_total_base, restock, line_reason]
-      search: [product, batch, line_reason]
+      list: [sale_return, product, units, trade_price, line_total, line_total_base, restock, line_reason]
+      search: [product, line_reason]
       sort: id
       filters:
         - { field: sale_return, type: select }
         - { field: product,     type: select }
-        - { field: batch,       type: select }
         - { field: restock,     type: boolean }
 
   # A receipt run, not a receipt. A collector comes back from the market
@@ -3096,6 +3002,7 @@ reports:
     limit: 100
 
   stock_in_bonus_claim:
+    filter: "purchase.status == 'posted'"
     title: Stock In Bonus Claim Received
     icon: gift
     table: purchase_lines
@@ -3121,7 +3028,6 @@ reports:
     params:
       - { field: entry_date, type: date_range }
       - { field: product,    type: select }
-      - { field: batch,      type: select }
       - { field: doc_type,   type: multiselect }
     metrics:
       - { label: Units Out,  expr: "sum(out_qty)" }
@@ -3332,54 +3238,51 @@ reports:
   available_stock_report:
     title: Available Stock Report
     icon: building-warehouse
-    table: batches
-    filter: "quantity > 0"
-    group_by: { field: product.name, label: Product }
+    table: products
+    filter: "stock > 0"
+    group_by: { field: name, label: Product }
     params:
-      - { field: product,     type: select }
-      - { field: expiry_date, type: date_range }
-      - { field: received_on, type: date_range }
-      - { field: batch_no,    type: contains }
+      - { field: supplier, type: select }
+      - { field: category, type: select }
     metrics:
-      - { label: Quantity,    expr: "sum(quantity)" }
+      - { label: Quantity,    expr: "sum(stock)" }
       - { label: Stock Value, expr: "sum(stock_value)" }
-      - { label: Batches,     expr: "count()" }
     sort: Stock Value
     limit: 500
 
   stock_by_supplier:
     title: Available Stock by Supplier
     icon: building-factory-2
-    table: batches
-    filter: "quantity > 0"
-    group_by: { field: product.supplier.name, label: Supplier }
+    table: products
+    filter: "stock > 0"
+    group_by: { field: supplier.name, label: Supplier }
     params:
-      - { field: product,     type: select }
-      - { field: expiry_date, type: date_range }
-      - { field: received_on, type: date_range }
-      - { field: batch_no,    type: contains }
+      - { field: supplier, type: select }
+      - { field: category, type: select }
     metrics:
-      - { label: Quantity,    expr: "sum(quantity)" }
+      - { label: Quantity,    expr: "sum(stock)" }
       - { label: Stock Value, expr: "sum(stock_value)" }
     sort: Stock Value
     limit: 200
 
+  # What came in with an expiry date written down, from posted purchases:
+  # a reminder to look at the shelf, not a stock figure (stock is one
+  # number per medicine).
   near_expiry_report:
-    title: Near Expiry and Expired Stock
+    title: Near Expiry Purchases
     icon: calendar-due
-    table: batches
-    filter: "quantity > 0 && days_to_expiry <= 180"
+    table: purchase_lines
+    filter: "purchase.status == 'posted' && expiry_date != null && days_to_expiry <= 180"
     group_by: { field: product.name, label: Product }
     params:
-      - { field: product,     type: select }
-      - { field: expiry_date, type: date_range }
-      - { field: received_on, type: date_range }
-      - { field: batch_no,    type: contains }
+      - { field: product,                type: select }
+      - { field: expiry_date,            type: date_range }
+      - { field: purchase.purchase_date, type: date_range }
+      - { field: batch_no,               type: contains }
     metrics:
-      - { label: Quantity,    expr: "sum(quantity)" }
-      - { label: Stock Value, expr: "sum(stock_value)" }
-      - { label: Days Left,   expr: "min(days_to_expiry)" }
-    sort: Stock Value
+      - { label: Received Units, expr: "sum(received_units)" }
+      - { label: Days Left,      expr: "min(days_to_expiry)" }
+    sort: Days Left
     limit: 500
 
   stock_ledger_report:
@@ -3390,7 +3293,6 @@ reports:
     params:
       - { field: entry_date, type: date_range }
       - { field: product,    type: select }
-      - { field: batch,      type: select }
       - { field: doc_type,   type: multiselect }
     metrics:
       - { label: Received,  expr: "sum(in_qty)" }
@@ -3452,6 +3354,7 @@ reports:
   # a signed net: a run that lost 40 units of one line and found 40 of
   # another netted to zero and cost the business two mistakes.
   stock_adjustment_report:
+    filter: "stock_adjustment.status == 'posted'"
     title: Stock Adjustments
     icon: adjustments
     table: stock_adjustment_lines
@@ -3461,7 +3364,6 @@ reports:
       - { field: stock_adjustment.adjustment_date, type: date_range }
       - { field: stock_adjustment.reason,          type: select }
       - { field: product,                          type: select }
-      - { field: batch,                            type: select }
       - { field: direction,                        type: select }
     metrics:
       - { label: Units In,   expr: "sum(in_units)" }
@@ -3472,7 +3374,7 @@ reports:
     sort: Value Out
     limit: 400
 
-  # The claim. Every lot knows its product and every product knows the
+  # The claim. Every line knows its product and every product knows the
   # manufacturer it came from, so what is owed back to a company is this
   # report and not a column somebody has to remember to fill in.
   adjustment_claim_by_supplier:
@@ -3486,7 +3388,6 @@ reports:
       - { field: stock_adjustment.adjustment_date, type: date_range }
       - { field: stock_adjustment.reason,          type: select }
       - { field: product,                          type: select }
-      - { field: batch,                            type: select }
       - { field: direction,                        type: select }
     metrics:
       - { label: Units Claimed, expr: "sum(out_units)" }
@@ -3512,6 +3413,7 @@ reports:
     sort: Amount
 
   profit_and_loss_report:
+    filter: "sale_invoice.status == 'posted' || sale_invoice.status == 'delivered'"
     title: Profit and Loss (trading)
     icon: chart-line
     table: sale_invoice_lines
@@ -3521,7 +3423,6 @@ reports:
       - { field: sale_invoice.customer,     type: select }
       - { field: sale_invoice.salesman,     type: select }
       - { field: product,                   type: select }
-      - { field: batch,                     type: select }
     metrics:
       - { label: Sales,  expr: "sum(line_total_base)" }
       - { label: Cost,   expr: "sum(line_cost)" }
@@ -3561,6 +3462,7 @@ reports:
 
   # ---- Sales analysis ----------------------------------------------
   sales_stock_statement:
+    filter: "sale_invoice.status == 'posted' || sale_invoice.status == 'delivered'"
     title: Sales Stock Statement
     icon: clipboard-list
     table: sale_invoice_lines
@@ -3570,7 +3472,6 @@ reports:
       - { field: sale_invoice.customer,     type: select }
       - { field: sale_invoice.salesman,     type: select }
       - { field: product,                   type: select }
-      - { field: batch,                     type: select }
     metrics:
       - { label: Units Sold,  expr: "sum(units)" }
       - { label: Bonus Units, expr: "sum(bonus_units)" }
@@ -3742,6 +3643,7 @@ reports:
     limit: 1000
 
   discount_claim_report:
+    filter: "sale_invoice.status == 'posted' || sale_invoice.status == 'delivered'"
     title: Discount Claim Report
     icon: discount
     table: sale_invoice_lines
@@ -3751,7 +3653,6 @@ reports:
       - { field: sale_invoice.customer,     type: select }
       - { field: sale_invoice.salesman,     type: select }
       - { field: product,                   type: select }
-      - { field: batch,                     type: select }
     metrics:
       - { label: Discount,    expr: "sum(discount_amount)" }
       - { label: Sales Value, expr: "sum(line_total_base)" }
@@ -3760,6 +3661,7 @@ reports:
     limit: 200
 
   bonus_claim_report:
+    filter: "sale_invoice.status == 'posted' || sale_invoice.status == 'delivered'"
     title: Bonus Claim Report
     icon: gift
     table: sale_invoice_lines
@@ -3769,7 +3671,6 @@ reports:
       - { field: sale_invoice.customer,     type: select }
       - { field: sale_invoice.salesman,     type: select }
       - { field: product,                   type: select }
-      - { field: batch,                     type: select }
     metrics:
       - { label: Bonus Units, expr: "sum(bonus_units)" }
       - { label: Bonus Value, expr: "sum(bonus_value)" }
@@ -3777,6 +3678,7 @@ reports:
     limit: 200
 
   item_net_price_claim:
+    filter: "sale_invoice.status == 'posted' || sale_invoice.status == 'delivered'"
     title: Item Wise Net Price Claim
     icon: tag
     table: sale_invoice_lines
@@ -3786,7 +3688,6 @@ reports:
       - { field: sale_invoice.customer,     type: select }
       - { field: sale_invoice.salesman,     type: select }
       - { field: product,                   type: select }
-      - { field: batch,                     type: select }
     metrics:
       - { label: Issued Units,   expr: "sum(issued_units)" }
       - { label: Net Value,      expr: "sum(line_total_base)" }
@@ -3796,6 +3697,7 @@ reports:
     limit: 500
 
   item_cost_price_claim:
+    filter: "purchase.status == 'posted'"
     title: Item Wise Cost Price Claim
     icon: currency-afghani
     table: purchase_lines
@@ -3814,6 +3716,7 @@ reports:
     limit: 500
 
   product_sales_report:
+    filter: "sale_invoice.status == 'posted' || sale_invoice.status == 'delivered'"
     title: Product Sales Report
     icon: pill
     table: sale_invoice_lines
@@ -3823,7 +3726,6 @@ reports:
       - { field: sale_invoice.customer,     type: select }
       - { field: sale_invoice.salesman,     type: select }
       - { field: product,                   type: select }
-      - { field: batch,                     type: select }
     metrics:
       - { label: Units,  expr: "sum(units)" }
       - { label: Value,  expr: "sum(line_total_base)" }
@@ -3833,6 +3735,7 @@ reports:
     chart: { type: bar, x: bucket, y: [Value] }
 
   category_wise_sales:
+    filter: "sale_invoice.status == 'posted' || sale_invoice.status == 'delivered'"
     title: Category Wise Sales
     icon: tags
     table: sale_invoice_lines
@@ -3842,7 +3745,6 @@ reports:
       - { field: sale_invoice.customer,     type: select }
       - { field: sale_invoice.salesman,     type: select }
       - { field: product,                   type: select }
-      - { field: batch,                     type: select }
     metrics:
       - { label: Units, expr: "sum(units)" }
       - { label: Value, expr: "sum(line_total_base)" }
@@ -3851,6 +3753,7 @@ reports:
     limit: 50
 
   supplier_wise_sales:
+    filter: "sale_invoice.status == 'posted' || sale_invoice.status == 'delivered'"
     title: Supplier Wise Sales
     icon: building-factory-2
     table: sale_invoice_lines
@@ -3860,7 +3763,6 @@ reports:
       - { field: sale_invoice.customer,     type: select }
       - { field: sale_invoice.salesman,     type: select }
       - { field: product,                   type: select }
-      - { field: batch,                     type: select }
     metrics:
       - { label: Units,  expr: "sum(units)" }
       - { label: Value,  expr: "sum(line_total_base)" }
@@ -4045,9 +3947,9 @@ guide:
             - en: "Choose the customer, the date, **Credit** or **Cash**, and the currency. For a foreign currency, type the exchange rate."
               fa: "مشتری، تاریخ، **نسیه** یا **نقد** و ارز را انتخاب کنید. برای ارز خارجی نرخ تبادله را بنویسید."
               ps: "پیرودونکی، نېټه، **پور** یا **نغد** او اسعار وټاکئ. د بهرنیو اسعارو لپاره د تبادلې نرخ ولیکئ."
-            - en: "Add each medicine (scan or type), the units, any bonus units, the trade price and discount. Nothing else: the stock is taken by itself."
-              fa: "هر دوا (اسکن یا نوشتن)، تعداد، بونس، قیمت فروش و تخفیف را اضافه کنید. دیگر هیچ: ستاک خودکار کم می‌شود."
-              ps: "هر درمل (سکن یا لیکل)، شمېر، بونس، د پلور بیه او تخفیف زیات کړئ. نور هېڅ: ستاک پخپله کمېږي."
+            - en: "Add each medicine (scan or type), the units, any bonus units, the trade price and discount. Nothing else: posting takes the stock, and refuses - naming the medicine - when there is not enough."
+              fa: "هر دوا (اسکن یا نوشتن)، تعداد، بونس، قیمت فروش و تخفیف را اضافه کنید. دیگر هیچ: ثبت، ستاک را کم می‌کند و اگر کافی نباشد با نام دوا رد می‌کند."
+              ps: "هر درمل (سکن یا لیکل)، شمېر، بونس، د پلور بیه او تخفیف زیات کړئ. نور هېڅ: ثبتول ستاک کموي، او که بس نه وي د درمل په نوم یې ردوي."
             - en: "Press **Save & Post to accounts**: the customer's account and the books are written. (**Save draft** keeps it as a draft to finish later.)"
               fa: "**ذخیره و ثبت در حسابات** را بزنید: حساب مشتری و دفاتر نوشته می‌شوند. (**ذخیره مسوده** آن را برای بعد نگه می‌دارد.)"
               ps: "**خوندي کول او په حساباتو کې ثبتول** کېکاږئ: د پیرودونکي حساب او دفترونه لیکل کېږي. (**مسوده خوندي کول** یې د وروسته لپاره ساتي.)"
@@ -4055,9 +3957,9 @@ guide:
               fa: "**فاکتور فروش**، **نوت تحویل** یا **اجازه خروج** را چاپ کنید. وقتی جنس به مشتری رسید، **تحویل داده شد** را بزنید."
               ps: "**د پلور بل**، **د سپارلو نوټ** یا **د وتلو اجازه** چاپ کړئ. کله چې توکي پیرودونکي ته ورسېدل، **وسپارل شو** کېکاږئ."
           tips:
-            - en: "A draft can be changed freely. A posted invoice can only be undone by a manager with **Cancel and reverse**."
-              fa: "مسوده را آزادانه می‌توانید تغییر دهید. فاکتور ثبت‌شده را فقط مدیر با **لغو و برگشت** برمی‌گرداند."
-              ps: "مسوده په آزاده توګه بدلولی شئ. ثبت شوی بل یوازې مدیر د **لغوه او بیرته ستنول** سره بېرته کولی شي."
+            - en: "A draft can be changed freely and takes no stock. A posted invoice can only be undone by a manager with **Cancel and reverse**: the stock comes back and the invoice leaves the customer's account."
+              fa: "مسوده را آزادانه می‌توانید تغییر دهید و ستاک را کم نمی‌کند. فاکتور ثبت‌شده را فقط مدیر با **لغو و برگشت** برمی‌گرداند: ستاک برمی‌گردد و فاکتور از حساب مشتری حذف می‌شود."
+              ps: "مسوده په آزاده توګه بدلولی شئ او ستاک نه کموي. ثبت شوی بل یوازې مدیر د **لغوه او بیرته ستنول** سره بېرته کولی شي: ستاک بېرته راځي او بل د پیرودونکي له حساب څخه وځي."
             - en: "Many invoices in a row? **Save & new** saves this one and opens the next."
               fa: "چندین فاکتور پشت سر هم؟ **ذخیره و جدید** این را ذخیره و بعدی را باز می‌کند."
               ps: "ډېر بلونه یو پسې بل؟ **ثبت او نوی** دا خوندي کوي او بل پرانیزي."
@@ -4144,9 +4046,9 @@ guide:
             - en: "Add freight or other charges if any."
               fa: "اگر کرایه یا مصارف دیگر هست اضافه کنید."
               ps: "که کرایه یا نور لګښتونه وي زیات یې کړئ."
-            - en: "Press **Save & Post to accounts**. Saving adds the stock; posting writes what you owe on the company's account. Print the **Goods Received Note**."
-              fa: "**ذخیره و ثبت در حسابات** را بزنید. ذخیره ستاک را اضافه می‌کند؛ ثبت، بدهی شما را در حساب کمپنی می‌نویسد. **رسید ورود اجناس** را چاپ کنید."
-              ps: "**خوندي کول او په حساباتو کې ثبتول** کېکاږئ. خوندي کول ستاک زیاتوي؛ ثبتول ستاسو پور د کمپنۍ په حساب کې لیکي. **د توکو د راتلو رسید** چاپ کړئ."
+            - en: "Press **Save & Post to accounts**. Posting adds the stock, updates each medicine's average cost and writes what you owe on the company's account (a draft moves nothing). Print the **Goods Received Note**."
+              fa: "**ذخیره و ثبت در حسابات** را بزنید. ثبت، ستاک را اضافه می‌کند، قیمت اوسط هر دوا را تازه می‌کند و بدهی شما را در حساب کمپنی می‌نویسد (مسوده هیچ چیزی را تغییر نمی‌دهد). **رسید ورود اجناس** را چاپ کنید."
+              ps: "**خوندي کول او په حساباتو کې ثبتول** کېکاږئ. ثبتول ستاک زیاتوي، د هر درمل منځنۍ بیه نوې کوي او ستاسو پور د کمپنۍ په حساب کې لیکي (مسوده هېڅ نه بدلوي). **د توکو د راتلو رسید** چاپ کړئ."
           tips:
             - en: "A medicine picked again becomes a second line with a note - press **Add to line … instead** to add it to the first. A scanned one adds to its line."
               fa: "دوایی که دوباره انتخاب شود سطر دوم می‌شود با یک یادداشت - برای اضافه کردن به سطر اول **به ردیف … اضافه شود** را بزنید. دوای اسکن شده به سطر خودش اضافه می‌شود."
@@ -4197,24 +4099,47 @@ guide:
         - id: stock_levels
           title: { en: Check stock and expiry, fa: دیدن ستاک و انقضا, ps: د ستاک او ختمېدو کتل }
           summary:
-            en: "How much of each medicine; the batch numbers and expiry dates are there for the record."
-            fa: "از هر دوا چقدر؛ شماره بچ و تاریخ انقضا برای معلومات ثبت است."
-            ps: "له هر درمل څومره؛ د بچ شمېرې او د ختمېدو نېټې د معلوماتو لپاره ثبت دي."
-          pages: [products, batches, stock_ledger]
+            en: "One stock figure per medicine, and every movement behind it."
+            fa: "برای هر دوا یک رقم ستاک، و هر ورود و خروج پشت آن."
+            ps: "د هر درمل لپاره د ستاک یو شمېر، او هره راتګ او وتنه ترې شاته."
+          pages: [products, stock_ledger]
           steps:
-            - en: "**Products** lists every medicine with its stock."
-              fa: "**اقلام دارویی** هر دوا را با ستاک آن نشان می‌دهد."
-              ps: "**درملي توکي** هر درمل د ستاک سره ښيي."
-            - en: "**Batches** shows what each purchase brought in, with the batch number and expiry date when they were written down. Nothing is blocked or warned about because of them."
-              fa: "**بچ‌ها** آنچه هر خرید آورده را با شماره بچ و تاریخ انقضا (اگر نوشته شده) نشان می‌دهد. به خاطر آن‌ها هیچ چیزی منع یا هشدار داده نمی‌شود."
-              ps: "**بچونه** هغه څه ښيي چې هر پیرود راوړي، د بچ شمېرې او د ختمېدو نېټې سره (که لیکل شوي وي). د هغوی له امله هېڅ شی نه منع کېږي او نه خبرتیا ورکول کېږي."
-            - en: "**Stock ledger** lists every movement in and out, from which document."
-              fa: "**دفتر ستاک** هر ورود و خروج را با سند آن نشان می‌دهد."
-              ps: "**د ستاک لیجر** هره راتګ او وتنه د سند سره ښيي."
+            - en: "**Products** lists every medicine with its stock and its average cost."
+              fa: "**اقلام دارویی** هر دوا را با ستاک و قیمت اوسط آن نشان می‌دهد."
+              ps: "**درملي توکي** هر درمل د ستاک او منځنۍ بیې سره ښيي."
+            - en: "**Stock ledger** lists every movement in and out, from which posted document, with a running balance. The stock is this ledger added up."
+              fa: "**دفتر ستاک** هر ورود و خروج را با سند ثبت‌شده آن و بیلانس جاری نشان می‌دهد. ستاک همین دفتر است که جمع شده."
+              ps: "**د ستاک لیجر** هره راتګ او وتنه د ثبت شوي سند او روان بیلانس سره ښيي. ستاک همدا لیجر دی چې جمع شوی."
+            - en: "Drafts and cancelled documents are not in it: stock moves when a document is posted and comes back when it is cancelled."
+              fa: "مسوده‌ها و اسناد لغو‌شده در آن نیستند: ستاک وقتی سند ثبت شود حرکت می‌کند و وقتی لغو شود برمی‌گردد."
+              ps: "مسودې او لغوه شوي سندونه پکې نشته: ستاک هغه وخت خوځېږي چې سند ثبت شي او هغه وخت بېرته راځي چې لغوه شي."
           tips:
-            - en: "The **Near Expiry and Expired Stock** report lists the stock whose expiry date was written down, if you want to look."
-              fa: "گزارش **Near Expiry and Expired Stock** ستاکی را که تاریخ انقضای آن نوشته شده نشان می‌دهد، اگر خواستید ببینید."
-              ps: "د **Near Expiry and Expired Stock** راپور هغه ستاک ښيي چې د ختمېدو نېټه یې لیکل شوې، که مو غوښتل وګورئ."
+            - en: "The **Near Expiry Purchases** report lists what came in with an expiry date written down, if you want to look."
+              fa: "گزارش **Near Expiry Purchases** اجناسی را که با تاریخ انقضا خریداری شده نشان می‌دهد، اگر خواستید ببینید."
+              ps: "د **Near Expiry Purchases** راپور هغه توکي ښيي چې د ختمېدو نېټې سره پېرل شوي، که مو غوښتل وګورئ."
+
+        - id: cancel_document
+          title: { en: Cancel or delete a document, fa: لغو یا حذف یک سند, ps: د سند لغوه کول یا ړنګول }
+          summary:
+            en: "A cancelled document gives everything back and counts nowhere; it can be kept or deleted."
+            fa: "سند لغو‌شده همه چیز را برمی‌گرداند و در هیچ جا حساب نمی‌شود؛ می‌توانید نگهش دارید یا حذفش کنید."
+            ps: "لغوه شوی سند هرڅه بېرته ورکوي او هېچېرې نه شمېرل کېږي؛ ساتلی یا ړنګولی یې شئ."
+          pages: [purchases, purchase_returns, sale_invoices, sale_returns, stock_adjustments, sale_orders]
+          roles: [manager]
+          steps:
+            - en: "Open the document and press **Cancel** (a draft) or **Cancel and reverse** (a posted one)."
+              fa: "سند را باز کنید و **لغو** (مسوده) یا **لغو و برگشت** (ثبت‌شده) را بزنید."
+              ps: "سند پرانیزئ او **لغوه کول** (مسوده) یا **لغوه او بیرته ستنول** (ثبت شوی) کېکاږئ."
+            - en: "Its stock comes back, and it leaves the stock ledger and the customer's or company's account. The list opens on **Active**; the **Cancelled** tab shows it."
+              fa: "ستاک آن برمی‌گردد و از دفتر ستاک و حساب مشتری یا کمپنی حذف می‌شود. لیست روی **جاری** باز می‌شود؛ زبانه **لغو‌شده** آن را نشان می‌دهد."
+              ps: "ستاک یې بېرته راځي، او د ستاک له لیجر او د پیرودونکي یا کمپنۍ له حساب څخه وځي. لیست پر **روان** پرانیستل کېږي؛ د **لغوه شوي** ټب یې ښيي."
+            - en: "To throw a cancelled document away, open it and press **Delete**."
+              fa: "برای دور انداختن سند لغو‌شده، آن را باز کنید و **حذف** را بزنید."
+              ps: "د لغوه شوي سند د لرې کولو لپاره، پرانیزئ یې او **ړنګول** کېکاږئ."
+          tips:
+            - en: "A purchase whose goods are already sold cannot be cancelled: the message names the medicine. Return or cancel those sales first."
+              fa: "خریدی که جنس آن فروخته شده لغو نمی‌شود: پیام نام دوا را می‌گوید. اول آن فروش‌ها را برگشت یا لغو کنید."
+              ps: "هغه پیرود چې توکي یې پلورل شوي لغوه کېدای نه شي: پیغام د درمل نوم وايي. لومړی هغه پلورونه بېرته یا لغوه کړئ."
 
         - id: stock_adjustment
           title: { en: Correct the stock, fa: تعدیل موجودی, ps: د ستاک سمول }
@@ -4228,9 +4153,9 @@ guide:
             - en: "Open **Stock adjustments** and press **New**. Choose the reason (physical count, damage, expiry write-off...)."
               fa: "**تعدیل موجودی** را باز کنید و **جدید** را بزنید. دلیل را انتخاب کنید (شمارش فزیکی، خرابی، حذف انقضا...)."
               ps: "**د ذخیرې سموون** پرانیزئ او **نوی** کېکاږئ. لامل وټاکئ (فزیکي شمېرنه، زیان، د تېرو لیکل...)."
-            - en: "For each line: the medicine, in or out, and the units. The batch fills itself in."
-              fa: "برای هر سطر: دوا، ورود یا خروج، و تعداد. بچ خودکار پر می‌شود."
-              ps: "د هرې کرښې لپاره: درمل، راتګ یا وتنه، او شمېر. بچ پخپله ډکېږي."
+            - en: "For each line: the medicine, in or out, and the units. Leave the cost empty to use the medicine's average cost."
+              fa: "برای هر سطر: دوا، ورود یا خروج، و تعداد. اگر قیمت را خالی بگذارید، قیمت اوسط دوا گرفته می‌شود."
+              ps: "د هرې کرښې لپاره: درمل، راتګ یا وتنه، او شمېر. که بیه تشه پرېږدئ، د درمل منځنۍ بیه اخیستل کېږي."
             - en: "Press **Save & Post to accounts**."
               fa: "**ذخیره و ثبت در حسابات** را بزنید."
               ps: "**خوندي کول او په حساباتو کې ثبتول** کېکاږئ."

@@ -35,7 +35,6 @@ const SUMMARY = {
 const COLUMNS = [
   { key: "purchase_return_label", labelKey: "purchase_return_lines.purchase_return", label: "Purchase Return", kind: "string", numeric: false },
   { key: "product_label", labelKey: "purchase_return_lines.product", label: "Product", kind: "string", numeric: false },
-  { key: "batch_label", labelKey: "purchase_return_lines.batch", label: "Batch", kind: "string", numeric: false },
   { key: "units", labelKey: "purchase_return_lines.units", label: "Units", kind: "int", numeric: true },
   { key: "cost_price", labelKey: "purchase_return_lines.cost_price", label: "Cost Price", kind: "decimal", numeric: true },
   { key: "line_total", labelKey: "purchase_return_lines.line_total", label: "Line Total", kind: "decimal", numeric: true },
@@ -46,7 +45,6 @@ const COLUMNS = [
 const FILTERS = [
   { field: "purchase_return", labelKey: "purchase_return_lines.purchase_return", label: "Purchase Return", type: "select" },
   { field: "product", labelKey: "purchase_return_lines.product", label: "Product", type: "select" },
-  { field: "batch", labelKey: "purchase_return_lines.batch", label: "Batch", type: "select" },
 ];
 
 export default function PurchaseReturnLinesListPrint() {

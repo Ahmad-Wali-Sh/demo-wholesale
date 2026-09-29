@@ -54,7 +54,7 @@ const VIEWS = {
   "purchase_returns.debit_note": [
     [],
     ["return_no", "return_date", "supplier_label", "reason", "currency", "exchange_rate"],
-    ["product_label", "batch_label", "units", "cost_price"],
+    ["product_label", "units", "cost_price"],
     ["net_total", "net_total_base", "total_units"],
     [],
     [],
@@ -119,7 +119,7 @@ const VIEWS = {
   "sale_returns.credit_note": [
     [],
     ["return_no", "return_date", "customer_label", "sale_invoice_label", "salesman_label", "reason", "currency", "exchange_rate"],
-    ["product_label", "batch_label", "units", "trade_price"],
+    ["product_label", "units", "trade_price"],
     ["net_total", "net_total_base", "total_units"],
     [],
     [],
@@ -128,14 +128,14 @@ const VIEWS = {
   "stock_adjustments.count_sheet": [
     [],
     ["adjustment_no", "adjustment_date", "reason"],
-    ["product_label", "batch_label", "units"],
+    ["product_label", "units"],
     [],
     [],
   ],
   "stock_adjustments.sheet": [
     [],
     ["adjustment_no", "adjustment_date", "reason", "status", "claimable", "approved_by_label", "reference"],
-    ["product_label", "batch_label", "direction", "units", "cost_price", "line_reason"],
+    ["product_label", "direction", "units", "cost_price", "line_reason"],
     ["units_in", "units_out", "value_in", "value_out", "net_value"],
     [],
     [],

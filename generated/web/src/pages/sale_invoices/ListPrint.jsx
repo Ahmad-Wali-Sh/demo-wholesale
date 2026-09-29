@@ -50,7 +50,7 @@ const FILTERS = [
   { field: "customer", labelKey: "sale_invoices.customer", label: "Customer", type: "select" },
   { field: "salesman", labelKey: "sale_invoices.salesman", label: "Salesman", type: "select" },
   { field: "booker", labelKey: "sale_invoices.booker", label: "Booker", type: "select" },
-  { field: "status", labelKey: "sale_invoices.status", label: "Status", type: "select" },
+  { field: "status", labelKey: "sale_invoices.status", label: "Status", type: "multiselect" },
   { field: "payment_type", labelKey: "sale_invoices.payment_type", label: "Payment Type", type: "select" },
   { field: "currency", labelKey: "sale_invoices.currency", label: "Currency", type: "select" },
   { field: "invoice_date", labelKey: "sale_invoices.invoice_date", label: "Invoice Date", type: "date_range" },

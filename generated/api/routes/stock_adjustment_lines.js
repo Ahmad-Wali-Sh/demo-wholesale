@@ -22,21 +22,10 @@ const { record: recordAudit, diff: diffFields } = require('../audit.js');
 const { dbErrorMessage } = require('../constraints.js');
 const { levelFor } = require('../permissions.js');
 
-// A related row an action reads. It is fetched only when its foreign key
-// is set, so an optional relation stays optional - and a rule that reads
-// one nobody chose is refused here, in a sentence, at the moment the rule
-// reaches it, rather than as a TypeError three frames down.
-function need(row, table, relation) {
-  if (!row) {
-    throw new Error(`${table} needs a ${relation}: the rules that run when this is saved read from it, and none was chosen`);
-  }
-  return row;
-}
-
 const router = express.Router();
 
-const SELECT_COLUMNS = ["id", "cost_price", "direction", "line_reason", "units", "company_id", "batch_id", "product_id", "stock_adjustment_id", "created_at", "updated_at", "(CASE WHEN (((CASE (stock_adjustment_lines.direction = 'increase') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN stock_adjustment_lines.units ELSE 0 END) AS in_units", "(CASE WHEN (((CASE (stock_adjustment_lines.direction = 'increase') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN (stock_adjustment_lines.units * stock_adjustment_lines.cost_price) ELSE (-(stock_adjustment_lines.units * stock_adjustment_lines.cost_price)) END) AS line_value", "(CASE WHEN (((CASE (stock_adjustment_lines.direction = 'decrease') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN stock_adjustment_lines.units ELSE 0 END) AS out_units", "(CASE WHEN (((CASE (stock_adjustment_lines.direction = 'increase') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN (stock_adjustment_lines.units * stock_adjustment_lines.cost_price) ELSE 0 END) AS value_in", "(CASE WHEN (((CASE (stock_adjustment_lines.direction = 'decrease') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN (stock_adjustment_lines.units * stock_adjustment_lines.cost_price) ELSE 0 END) AS value_out", "(SELECT (COALESCE(batches.batch_no, '—')) FROM batches WHERE batches.id = stock_adjustment_lines.batch_id) AS batch_label", "(SELECT products.name FROM products WHERE products.id = stock_adjustment_lines.product_id) AS product_label", "(SELECT stock_adjustments.adjustment_no FROM stock_adjustments WHERE stock_adjustments.id = stock_adjustment_lines.stock_adjustment_id) AS stock_adjustment_label"];
-const WRITABLE_COLUMNS = ["cost_price", "direction", "line_reason", "units", "batch_id", "product_id", "stock_adjustment_id"];
+const SELECT_COLUMNS = ["id", "cost_price", "direction", "line_reason", "units", "company_id", "product_id", "stock_adjustment_id", "created_at", "updated_at", "(CASE WHEN (((CASE (stock_adjustment_lines.direction = 'increase') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN stock_adjustment_lines.units ELSE 0 END) AS in_units", "(CASE WHEN (((CASE (stock_adjustment_lines.direction = 'increase') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN (stock_adjustment_lines.units * stock_adjustment_lines.cost_price) ELSE (-(stock_adjustment_lines.units * stock_adjustment_lines.cost_price)) END) AS line_value", "(CASE WHEN (((CASE (stock_adjustment_lines.direction = 'decrease') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN stock_adjustment_lines.units ELSE 0 END) AS out_units", "(CASE WHEN (((CASE (stock_adjustment_lines.direction = 'increase') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN (stock_adjustment_lines.units * stock_adjustment_lines.cost_price) ELSE 0 END) AS value_in", "(CASE WHEN (((CASE (stock_adjustment_lines.direction = 'decrease') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN (stock_adjustment_lines.units * stock_adjustment_lines.cost_price) ELSE 0 END) AS value_out", "(SELECT products.name FROM products WHERE products.id = stock_adjustment_lines.product_id) AS product_label", "(SELECT stock_adjustments.adjustment_no FROM stock_adjustments WHERE stock_adjustments.id = stock_adjustment_lines.stock_adjustment_id) AS stock_adjustment_label"];
+const WRITABLE_COLUMNS = ["cost_price", "direction", "line_reason", "units", "product_id", "stock_adjustment_id"];
 
 // Optional text an untouched input sent as "" is stored as NULL: "" is a
 // value, and two records without a phone would otherwise collide on a
@@ -45,26 +34,6 @@ const BLANK_IS_NULL = ["line_reason"];
 function blanksToNull(body) {
   for (const c of BLANK_IS_NULL) {
     if (typeof body[c] === 'string' && body[c].trim() === '') body[c] = null;
-  }
-}
-
-// The schema's own defaults, compiled.
-//
-// They already reach SQLite through each column's DEFAULT clause, so
-// this is not about what gets STORED - it is about what an action
-// READS. A create where the client sent no discount left `new.discount`
-// undefined, and `amount + undefined` is NaN, which a posting rule
-// reported as "amount is not a number" three frames away from the
-// column that caused it. Filling them in first means the row the
-// actions see is the row that is about to be written.
-const COLUMN_DEFAULTS = {
-  cost_price: 0,
-  direction: "decrease",
-};
-
-function applyDefaults(row) {
-  for (const [column, value] of Object.entries(COLUMN_DEFAULTS)) {
-    if (row[column] === undefined || row[column] === null) row[column] = value;
   }
 }
 // Set by the route from the session, so it is not writable by a client -
@@ -76,8 +45,8 @@ const COMPANY_COLUMNS = ["company_id"];
 // Every name a row in the list response can be keyed by: real columns,
 // computed aliases, and joined <relation>_label columns alike. This is
 // the only set ?sort= is allowed to name.
-const SORTABLE_KEYS = new Set(["id", "cost_price", "direction", "line_reason", "units", "company_id", "batch_id", "product_id", "stock_adjustment_id", "created_at", "updated_at", "in_units", "line_value", "out_units", "value_in", "value_out", "batch_label", "product_label", "stock_adjustment_label"]);
-const SEARCH_COLUMNS = ["line_reason", "product_label", "batch_label"];
+const SORTABLE_KEYS = new Set(["id", "cost_price", "direction", "line_reason", "units", "company_id", "product_id", "stock_adjustment_id", "created_at", "updated_at", "in_units", "line_value", "out_units", "value_in", "value_out", "product_label", "stock_adjustment_label"]);
+const SEARCH_COLUMNS = ["line_reason", "product_label"];
 const DEFAULT_SORT = "id";
 const DEFAULT_DIR = "asc";
 
@@ -85,7 +54,7 @@ const DEFAULT_DIR = "asc";
 // rather than a no-op, so a typo'd filter never silently returns
 // unfiltered data. A table that declares no filters accepts no ?f[...]
 // at all - the empty set is a rule, not an absence of one.
-const FILTER_FIELDS = new Set(["stock_adjustment", "product", "batch", "direction", "units"]);
+const FILTER_FIELDS = new Set(["stock_adjustment", "product", "direction", "units"]);
 const { writingCompany } = require('../companies.js');
 
 // Every read of this table is inside one company, and every write lands
@@ -110,13 +79,6 @@ const SELECT_SQL = `SELECT ${SELECT_COLUMNS.join(', ')} FROM stock_adjustment_li
 // valid rows and one wrong document.
 async function crossCompany(body, companyId) {
   if (companyId === null) return null;
-  if (body.batch_id !== undefined && body.batch_id !== null) {
-    const row = await db.get('SELECT company_id FROM batches WHERE id = ?', [body.batch_id]);
-    if (!row) return 'that Batch no longer exists';
-    if (row.company_id !== companyId) {
-      return 'that Batch belongs to another company and cannot be used here';
-    }
-  }
   if (body.product_id !== undefined && body.product_id !== null) {
     const row = await db.get('SELECT company_id FROM products WHERE id = ?', [body.product_id]);
     if (!row) return 'that Product no longer exists';
@@ -189,10 +151,6 @@ function buildListQuery(req, level) {
       where.push('product_id = ?');
       whereParams.push(numberValue(f['product'], 'product'));
     }
-    if (present(f['batch'])) {
-      where.push('batch_id = ?');
-      whereParams.push(numberValue(f['batch'], 'batch'));
-    }
     if (present(f['direction'])) {
       where.push('direction = ?');
       whereParams.push(stringValue(f['direction'], 'direction'));
@@ -251,7 +209,6 @@ router.get('/', async (req, res) => {
 const EXPORT_COLUMNS = [
   { key: "stock_adjustment_label", label: "Stock Adjustment", kind: "string" },
   { key: "product_label", label: "Product", kind: "string" },
-  { key: "batch_label", label: "Batch", kind: "string" },
   { key: "direction", label: "Direction", kind: "enum" },
   { key: "units", label: "Units", kind: "int" },
   { key: "cost_price", label: "Cost Price", kind: "decimal" },
@@ -413,30 +370,9 @@ router.post('/', async (req, res) => {
   }
 
   try {
-    // "new" is the incoming record itself - on_create has no existing
-    // row to read back, so guards and actions see exactly what's about
-    // to be written, not a re-fetched copy.
-    // Which means the defaults have to be in it before a guard reads
-    // one: a guard runs before the write it is guarding, so it cannot
-    // wait for insertRow() to fill them.
-    applyDefaults(body);
-    const newRow = body;
-    const stock_adjustment = newRow?.stock_adjustment_id == null ? null : await db.get('SELECT * FROM stock_adjustments WHERE id = ?', [newRow.stock_adjustment_id]);
-    if (!((newRow.units > 0))) {
-      throw new Error("An adjustment line has to move at least one unit.");
-    }
     const txn = async () => {
     return db.tx(async () => {
       const info = await insertRow();
-      // The row now has an id, and its own actions are entitled to it:
-      // a register entry that points back at the line that wrote it, or
-      // a notification that links to the record just created, is one of
-      // the commonest things an on_create step does. Without this,
-      // `new.id` is undefined and the write it feeds silently addresses
-      // no row at all.
-      newRow.id = info.lastInsertRowid;
-      await db.run("UPDATE batches SET quantity = (quantity + (CASE WHEN (((CASE (CAST(? AS TEXT) = 'increase') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN CAST(? AS INTEGER) ELSE (-CAST(? AS INTEGER)) END)) WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [newRow.direction, newRow.units, newRow.units, newRow.batch_id]);
-      await db.run("INSERT INTO stock_ledger (batch_id, doc_no, doc_type, entry_date, in_qty, memo, out_qty, product_id, rate, company_id) VALUES (CAST(? AS INTEGER), CAST(? AS TEXT), 'adjustment', CAST(? AS TEXT), (CASE WHEN (((CASE (CAST(? AS TEXT) = 'increase') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN CAST(? AS INTEGER) ELSE 0 END), (COALESCE(CAST(CAST(? AS TEXT) AS TEXT), '') || COALESCE(CAST(COALESCE((COALESCE(CAST(' - ' AS TEXT), '') || COALESCE(CAST(CAST(? AS TEXT) AS TEXT), '')), '') AS TEXT), '')), (CASE WHEN (((CASE (CAST(? AS TEXT) = 'decrease') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN CAST(? AS INTEGER) ELSE 0 END), CAST(? AS INTEGER), CAST(? AS DOUBLE PRECISION), ?)", [newRow.batch_id, need(stock_adjustment, "stock_adjustment_lines", "stock_adjustment").adjustment_no, need(stock_adjustment, "stock_adjustment_lines", "stock_adjustment").adjustment_date, newRow.direction, newRow.units, need(stock_adjustment, "stock_adjustment_lines", "stock_adjustment").reason, newRow.line_reason, newRow.direction, newRow.units, newRow.product_id, newRow.cost_price, newRow.company_id]);
       // Inside the transaction, so a rollback below takes the log entry
       // with it. An audit trail that outlives the write it describes is
       // worse than none.
@@ -480,10 +416,9 @@ router.put('/:id', async (req, res) => {
   const assignments = fields.map((c) => `${c} = ?`).join(', ');
   const values = fields.map((c) => toSQLite(body[c]));
   try {
-    // Fetched with the same visibility a read would have (including any
-    // "own" restriction), so a row this role can't see 404s here rather
-    // than running guards/actions against data it was never allowed to
-    // touch.
+    // Auditing an update needs the row as it was, so it is fetched even
+    // though nothing else on this path requires it - "what did it say
+    // before?" is the question a log exists to answer.
     const fetchParams = [req.params.id];
     let fetchSql = `SELECT * FROM stock_adjustment_lines WHERE id = ?`;
     if (req.company.id !== null) {
@@ -492,17 +427,16 @@ router.put('/:id', async (req, res) => {
     }
     const oldRow = await db.get(fetchSql, fetchParams);
     if (!oldRow) return res.status(404).json({ error: 'stock_adjustment_lines not found' });
-    let newRow = { ...oldRow, ...body };
+
     const txn = async () => {
     return db.tx(async () => {
-      const info = await db.run(`UPDATE stock_adjustment_lines SET ${assignments} WHERE id = ?`, [...values, req.params.id]);
-      await db.run("UPDATE batches SET quantity = (quantity - (CASE WHEN (((CASE (CAST(? AS TEXT) = 'increase') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN CAST(? AS INTEGER) ELSE (-CAST(? AS INTEGER)) END)) WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [oldRow.direction, oldRow.units, oldRow.units, oldRow.batch_id]);
-      await db.run("UPDATE batches SET quantity = (quantity + (CASE WHEN (((CASE (CAST(? AS TEXT) = 'increase') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN CAST(? AS INTEGER) ELSE (-CAST(? AS INTEGER)) END)) WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [newRow.direction, newRow.units, newRow.units, newRow.batch_id]);
+      const result = await db.run(`UPDATE stock_adjustment_lines SET ${assignments} WHERE id = ?`, [...values, oldRow.id]);
       await recordAudit('stock_adjustment_lines', oldRow.id, 'update', req.user, diffFields(oldRow, body));
-      return info;
+      return result;
     });
   };
     const info = await txn();
+    if (info.changes === 0) return res.status(404).json({ error: 'stock_adjustment_lines not found' });
     const row = await db.get(`${SELECT_SQL} WHERE id = ?`, [req.params.id]);
     res.json(row);
   } catch (err) {
@@ -522,10 +456,9 @@ router.delete('/:id', async (req, res) => {
     if (state) return res.status(409).json({ error: `this stock adjustment is ${state.replace(/_/g, ' ')}; its lines can no longer change` });
   }
   try {
+    // Auditing a delete needs the row before it goes, so it is fetched
+    // even though nothing else on this path requires it.
     const fetchParams = [req.params.id];
-    // Fetched with the full SELECT when an action reads a computed
-    // field: this is the last moment those values exist, and after the
-    // DELETE there is nothing left to compute them from.
     let fetchSql = `SELECT * FROM stock_adjustment_lines WHERE id = ?`;
     if (req.company.id !== null) {
       fetchSql += ` AND company_id = ?`;
@@ -533,18 +466,16 @@ router.delete('/:id', async (req, res) => {
     }
     const oldRow = await db.get(fetchSql, fetchParams);
     if (!oldRow) return res.status(404).json({ error: 'stock_adjustment_lines not found' });
+
     const txn = async () => {
     return db.tx(async () => {
-      const info = await db.run(DELETE_SQL, deleteParams(req.params.id));
-      await db.run("UPDATE batches SET quantity = (quantity - (CASE WHEN (((CASE (CAST(? AS TEXT) = 'increase') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN CAST(? AS INTEGER) ELSE (-CAST(? AS INTEGER)) END)) WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [oldRow.direction, oldRow.units, oldRow.units, oldRow.batch_id]);
-      await db.run("INSERT INTO stock_ledger (batch_id, doc_no, doc_type, entry_date, in_qty, memo, out_qty, product_id, rate, company_id) VALUES (CAST(? AS INTEGER), 'SA line removed', 'adjustment', to_char(CURRENT_DATE, 'YYYY-MM-DD'), (CASE WHEN (((CASE (CAST(? AS TEXT) = 'decrease') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN CAST(? AS INTEGER) ELSE 0 END), 'Stock adjustment line removed', (CASE WHEN (((CASE (CAST(? AS TEXT) = 'increase') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN CAST(? AS INTEGER) ELSE 0 END), CAST(? AS INTEGER), CAST(? AS DOUBLE PRECISION), ?)", [oldRow.batch_id, oldRow.direction, oldRow.units, oldRow.direction, oldRow.units, oldRow.product_id, oldRow.cost_price, oldRow.company_id]);
-      return info;
+      const result = await db.run(DELETE_SQL, deleteParams(oldRow.id));
+      await recordAudit('stock_adjustment_lines', oldRow.id, 'delete', req.user, oldRow);
+      return result;
     });
   };
-    // The whole row, not a diff. What a deleted record contained IS the
-    // interesting thing about its deletion.
-    await recordAudit('stock_adjustment_lines', oldRow.id, 'delete', req.user, oldRow);
-    await txn();
+    const info = await txn();
+    if (info.changes === 0) return res.status(404).json({ error: 'stock_adjustment_lines not found' });
     res.status(204).end();
   } catch (err) {
     // Usually a foreign key: something still refers to this row.

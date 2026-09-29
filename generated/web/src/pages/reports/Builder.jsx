@@ -86,52 +86,6 @@ const TABLES = [
     ],
   },
   {
-    name: "batches",
-    label: "Batches",
-    columns: [
-      { key: "batch_no", label: "Batch No", kind: "string" },
-      { key: "product_label", label: "Product", kind: "string" },
-      { key: "expiry_date", label: "Expiry Date", kind: "date" },
-      { key: "days_to_expiry", label: "Days To Expiry", kind: "int" },
-      { key: "quantity", label: "Quantity", kind: "int" },
-      { key: "cost_price", label: "Cost Price", kind: "decimal" },
-      { key: "stock_value", label: "Stock Value", kind: "decimal" },
-      { key: "is_expired", label: "Is Expired", kind: "boolean" },
-    ],
-    exportable: ["batch_no", "product_label", "expiry_date", "days_to_expiry", "quantity", "cost_price", "stock_value", "is_expired"],
-    sortKeys: ["id", "batch_no", "cost_price", "expiry_date", "note", "quantity", "received_on", "source_line", "company_id", "product_id", "created_at", "updated_at", "days_to_expiry", "is_expired", "lot", "stock_value", "product_label"],
-    searchable: true,
-    filters: [
-      {
-        field: "product",
-        label: "Product",
-        type: "select",
-        optionsTable: "products",
-        optionsLabelKey: "name",
-      },
-      {
-        field: "batch_no",
-        label: "Batch No",
-        type: "contains",
-      },
-      {
-        field: "expiry_date",
-        label: "Expiry Date",
-        type: "date_range",
-      },
-      {
-        field: "is_expired",
-        label: "Is Expired",
-        type: "boolean",
-      },
-      {
-        field: "quantity",
-        label: "Quantity",
-        type: "range",
-      },
-    ],
-  },
-  {
     name: "bookers",
     label: "Bookers",
     columns: [
@@ -778,7 +732,7 @@ const TABLES = [
       { key: "is_low", label: "Is Low", kind: "boolean" },
     ],
     exportable: ["code", "name", "supplier_label", "category_label", "pack_size", "stock", "cost_price", "trade_price", "stock_value", "is_low"],
-    sortKeys: ["id", "active", "barcode", "code", "cost_price", "generic_name", "min_stock", "name", "narcotic", "pack_size", "photo", "rack_no", "retail_price", "strength", "trade_price", "units_per_carton", "company_id", "category_id", "dosage_form_id", "supplier_id", "created_at", "updated_at", "batch_count", "is_low", "margin_percent", "retail_value", "stock", "stock_value", "category_label", "dosage_form_label", "supplier_label"],
+    sortKeys: ["id", "active", "barcode", "code", "cost_price", "generic_name", "min_stock", "name", "narcotic", "pack_size", "photo", "rack_no", "retail_price", "strength", "trade_price", "units_per_carton", "company_id", "category_id", "dosage_form_id", "supplier_id", "created_at", "updated_at", "is_low", "margin_percent", "retail_value", "stock", "stock_value", "category_label", "dosage_form_label", "supplier_label"],
     searchable: true,
     filters: [
       {
@@ -899,7 +853,7 @@ const TABLES = [
       { key: "expiry_date", label: "Expiry Date", kind: "date" },
     ],
     exportable: ["purchase_label", "product_label", "cartons", "loose_units", "units", "bonus_units", "cost_price", "discount_percent", "line_total", "line_total_base", "batch_no", "expiry_date"],
-    sortKeys: ["id", "batch_no", "bonus_units", "cartons", "cost_price", "cost_price_base", "discount_percent", "expiry_date", "loose_units", "trade_price", "units", "company_id", "product_id", "purchase_id", "created_at", "updated_at", "bonus_value", "bonus_value_base", "discount_amount", "discount_amount_base", "line_total", "line_total_base", "net_unit_cost_base", "received_units", "product_label", "purchase_label"],
+    sortKeys: ["id", "batch_no", "bonus_units", "cartons", "cost_price", "cost_price_base", "discount_percent", "expiry_date", "loose_units", "trade_price", "units", "company_id", "product_id", "purchase_id", "created_at", "updated_at", "bonus_value", "bonus_value_base", "days_to_expiry", "discount_amount", "discount_amount_base", "line_total", "line_total_base", "net_unit_cost_base", "received_units", "product_label", "purchase_label"],
     searchable: true,
     filters: [
       {
@@ -939,15 +893,14 @@ const TABLES = [
     columns: [
       { key: "purchase_return_label", label: "Purchase Return", kind: "string" },
       { key: "product_label", label: "Product", kind: "string" },
-      { key: "batch_label", label: "Batch", kind: "string" },
       { key: "units", label: "Units", kind: "int" },
       { key: "cost_price", label: "Cost Price", kind: "decimal" },
       { key: "line_total", label: "Line Total", kind: "decimal" },
       { key: "line_total_base", label: "Line Total Base", kind: "decimal" },
       { key: "line_reason", label: "Line Reason", kind: "string" },
     ],
-    exportable: ["purchase_return_label", "product_label", "batch_label", "units", "cost_price", "line_total", "line_total_base", "line_reason"],
-    sortKeys: ["id", "cost_price", "cost_price_base", "line_reason", "units", "company_id", "batch_id", "product_id", "purchase_return_id", "created_at", "updated_at", "line_total", "line_total_base", "batch_label", "product_label", "purchase_return_label"],
+    exportable: ["purchase_return_label", "product_label", "units", "cost_price", "line_total", "line_total_base", "line_reason"],
+    sortKeys: ["id", "cost_price", "cost_price_base", "line_reason", "units", "company_id", "product_id", "purchase_return_id", "created_at", "updated_at", "line_total", "line_total_base", "product_label", "purchase_return_label"],
     searchable: true,
     filters: [
       {
@@ -963,13 +916,6 @@ const TABLES = [
         type: "select",
         optionsTable: "products",
         optionsLabelKey: "name",
-      },
-      {
-        field: "batch",
-        label: "Batch",
-        type: "select",
-        optionsTable: "batches",
-        optionsLabelKey: "lot",
       },
     ],
   },
@@ -1001,7 +947,7 @@ const TABLES = [
       {
         field: "status",
         label: "Status",
-        type: "select",
+        type: "multiselect",
         options: [{ value: "draft", label: "draft" }, { value: "posted", label: "posted" }, { value: "cancelled", label: "cancelled" }],
       },
       {
@@ -1056,7 +1002,7 @@ const TABLES = [
       {
         field: "status",
         label: "Status",
-        type: "select",
+        type: "multiselect",
         options: [{ value: "draft", label: "draft" }, { value: "posted", label: "posted" }, { value: "cancelled", label: "cancelled" }],
       },
       {
@@ -1100,10 +1046,9 @@ const TABLES = [
       { key: "line_total", label: "Line Total", kind: "decimal" },
       { key: "line_total_base", label: "Line Total Base", kind: "decimal" },
       { key: "line_profit", label: "Line Profit", kind: "decimal" },
-      { key: "batch_label", label: "Batch", kind: "string" },
     ],
-    exportable: ["sale_invoice_label", "product_label", "units", "bonus_units", "trade_price", "discount_percent", "line_total", "line_total_base", "line_profit", "batch_label"],
-    sortKeys: ["id", "bonus_units", "cost_price", "discount_percent", "trade_price", "trade_price_base", "units", "company_id", "batch_id", "product_id", "sale_invoice_id", "created_at", "updated_at", "bonus_value", "bonus_value_base", "discount_amount", "discount_amount_base", "issued_units", "line_cost", "line_profit", "line_total", "line_total_base", "net_unit_price_base", "batch_label", "product_label", "sale_invoice_label"],
+    exportable: ["sale_invoice_label", "product_label", "units", "bonus_units", "trade_price", "discount_percent", "line_total", "line_total_base", "line_profit"],
+    sortKeys: ["id", "bonus_units", "cost_price", "discount_percent", "trade_price", "trade_price_base", "units", "company_id", "product_id", "sale_invoice_id", "created_at", "updated_at", "bonus_value", "bonus_value_base", "discount_amount", "discount_amount_base", "issued_units", "line_cost", "line_profit", "line_total", "line_total_base", "net_unit_price_base", "product_label", "sale_invoice_label"],
     searchable: true,
     filters: [
       {
@@ -1119,13 +1064,6 @@ const TABLES = [
         type: "select",
         optionsTable: "products",
         optionsLabelKey: "name",
-      },
-      {
-        field: "batch",
-        label: "Batch",
-        type: "select",
-        optionsTable: "batches",
-        optionsLabelKey: "lot",
       },
       {
         field: "units",
@@ -1156,7 +1094,7 @@ const TABLES = [
       { key: "status", label: "Status", kind: "enum" },
     ],
     exportable: ["invoice_no", "invoice_date", "customer_label", "salesman_label", "booker_label", "payment_type", "currency", "net_total", "net_total_base", "gross_profit", "status"],
-    sortKeys: ["id", "currency", "delivery_charges", "due_date", "exchange_rate", "invoice_date", "invoice_no", "note", "order_no", "payment_type", "posted_total", "special_discount", "status", "company_id", "booker_id", "customer_id", "sale_order_id", "salesman_id", "created_at", "updated_at", "bonus_value", "bonus_value_base", "discount_value", "discount_value_base", "gross_profit", "gross_total", "item_count", "net_total", "net_total_base", "total_bonus", "total_cost", "total_units", "booker_label", "customer_label", "sale_order_label", "salesman_label"],
+    sortKeys: ["id", "currency", "delivery_charges", "due_date", "exchange_rate", "invoice_date", "invoice_no", "note", "order_no", "payment_type", "posted_cost", "posted_total", "special_discount", "status", "company_id", "booker_id", "customer_id", "sale_order_id", "salesman_id", "created_at", "updated_at", "bonus_value", "bonus_value_base", "discount_value", "discount_value_base", "gross_profit", "gross_total", "item_count", "net_total", "net_total_base", "total_bonus", "total_cost", "total_units", "booker_label", "customer_label", "sale_order_label", "salesman_label"],
     searchable: true,
     filters: [
       {
@@ -1183,7 +1121,7 @@ const TABLES = [
       {
         field: "status",
         label: "Status",
-        type: "select",
+        type: "multiselect",
         options: [{ value: "draft", label: "draft" }, { value: "posted", label: "posted" }, { value: "delivered", label: "delivered" }, { value: "cancelled", label: "cancelled" }],
       },
       {
@@ -1322,7 +1260,6 @@ const TABLES = [
     columns: [
       { key: "sale_return_label", label: "Sale Return", kind: "string" },
       { key: "product_label", label: "Product", kind: "string" },
-      { key: "batch_label", label: "Batch", kind: "string" },
       { key: "units", label: "Units", kind: "int" },
       { key: "trade_price", label: "Trade Price", kind: "decimal" },
       { key: "line_total", label: "Line Total", kind: "decimal" },
@@ -1330,8 +1267,8 @@ const TABLES = [
       { key: "restock", label: "Restock", kind: "boolean" },
       { key: "line_reason", label: "Line Reason", kind: "string" },
     ],
-    exportable: ["sale_return_label", "product_label", "batch_label", "units", "trade_price", "line_total", "line_total_base", "restock", "line_reason"],
-    sortKeys: ["id", "cost_price", "line_reason", "restock", "trade_price", "trade_price_base", "units", "company_id", "batch_id", "product_id", "sale_return_id", "created_at", "updated_at", "line_cost", "line_total", "line_total_base", "batch_label", "product_label", "sale_return_label"],
+    exportable: ["sale_return_label", "product_label", "units", "trade_price", "line_total", "line_total_base", "restock", "line_reason"],
+    sortKeys: ["id", "cost_price", "line_reason", "restock", "trade_price", "trade_price_base", "units", "company_id", "product_id", "sale_return_id", "created_at", "updated_at", "line_cost", "line_total", "line_total_base", "product_label", "sale_return_label"],
     searchable: true,
     filters: [
       {
@@ -1347,13 +1284,6 @@ const TABLES = [
         type: "select",
         optionsTable: "products",
         optionsLabelKey: "name",
-      },
-      {
-        field: "batch",
-        label: "Batch",
-        type: "select",
-        optionsTable: "batches",
-        optionsLabelKey: "lot",
       },
       {
         field: "restock",
@@ -1378,7 +1308,7 @@ const TABLES = [
       { key: "status", label: "Status", kind: "enum" },
     ],
     exportable: ["return_no", "return_date", "customer_label", "sale_invoice_label", "salesman_label", "reason", "currency", "net_total", "net_total_base", "status"],
-    sortKeys: ["id", "currency", "exchange_rate", "note", "posted_total", "reason", "return_date", "return_no", "status", "company_id", "customer_id", "sale_invoice_id", "salesman_id", "created_at", "updated_at", "item_count", "net_total", "net_total_base", "total_cost", "total_units", "customer_label", "sale_invoice_label", "salesman_label"],
+    sortKeys: ["id", "currency", "exchange_rate", "note", "posted_cost", "posted_total", "reason", "return_date", "return_no", "status", "company_id", "customer_id", "sale_invoice_id", "salesman_id", "created_at", "updated_at", "item_count", "net_total", "net_total_base", "total_cost", "total_units", "customer_label", "sale_invoice_label", "salesman_label"],
     searchable: true,
     filters: [
       {
@@ -1398,7 +1328,7 @@ const TABLES = [
       {
         field: "status",
         label: "Status",
-        type: "select",
+        type: "multiselect",
         options: [{ value: "draft", label: "draft" }, { value: "posted", label: "posted" }, { value: "cancelled", label: "cancelled" }],
       },
       {
@@ -1461,15 +1391,14 @@ const TABLES = [
     columns: [
       { key: "stock_adjustment_label", label: "Stock Adjustment", kind: "string" },
       { key: "product_label", label: "Product", kind: "string" },
-      { key: "batch_label", label: "Batch", kind: "string" },
       { key: "direction", label: "Direction", kind: "enum" },
       { key: "units", label: "Units", kind: "int" },
       { key: "cost_price", label: "Cost Price", kind: "decimal" },
       { key: "line_value", label: "Line Value", kind: "decimal" },
       { key: "line_reason", label: "Line Reason", kind: "string" },
     ],
-    exportable: ["stock_adjustment_label", "product_label", "batch_label", "direction", "units", "cost_price", "line_value", "line_reason"],
-    sortKeys: ["id", "cost_price", "direction", "line_reason", "units", "company_id", "batch_id", "product_id", "stock_adjustment_id", "created_at", "updated_at", "in_units", "line_value", "out_units", "value_in", "value_out", "batch_label", "product_label", "stock_adjustment_label"],
+    exportable: ["stock_adjustment_label", "product_label", "direction", "units", "cost_price", "line_value", "line_reason"],
+    sortKeys: ["id", "cost_price", "direction", "line_reason", "units", "company_id", "product_id", "stock_adjustment_id", "created_at", "updated_at", "in_units", "line_value", "out_units", "value_in", "value_out", "product_label", "stock_adjustment_label"],
     searchable: true,
     filters: [
       {
@@ -1485,13 +1414,6 @@ const TABLES = [
         type: "select",
         optionsTable: "products",
         optionsLabelKey: "name",
-      },
-      {
-        field: "batch",
-        label: "Batch",
-        type: "select",
-        optionsTable: "batches",
-        optionsLabelKey: "lot",
       },
       {
         field: "direction",
@@ -1533,7 +1455,7 @@ const TABLES = [
       {
         field: "status",
         label: "Status",
-        type: "select",
+        type: "multiselect",
         options: [{ value: "draft", label: "draft" }, { value: "posted", label: "posted" }, { value: "cancelled", label: "cancelled" }],
       },
       {
@@ -1566,7 +1488,6 @@ const TABLES = [
     columns: [
       { key: "entry_date", label: "Entry Date", kind: "date" },
       { key: "product_label", label: "Product", kind: "string" },
-      { key: "batch_label", label: "Batch", kind: "string" },
       { key: "doc_type", label: "Doc Type", kind: "enum" },
       { key: "doc_no", label: "Doc No", kind: "string" },
       { key: "in_qty", label: "In Qty", kind: "int" },
@@ -1576,8 +1497,8 @@ const TABLES = [
       { key: "value", label: "Value", kind: "decimal" },
       { key: "movement_running", label: "Balance", kind: "decimal" },
     ],
-    exportable: ["entry_date", "product_label", "batch_label", "doc_type", "doc_no", "in_qty", "out_qty", "movement", "rate", "value", "movement_running"],
-    sortKeys: ["id", "doc_no", "doc_type", "entry_date", "in_qty", "memo", "out_qty", "rate", "company_id", "batch_id", "product_id", "created_at", "updated_at", "movement", "value", "batch_label", "product_label"],
+    exportable: ["entry_date", "product_label", "doc_type", "doc_no", "in_qty", "out_qty", "movement", "rate", "value", "movement_running"],
+    sortKeys: ["id", "doc_no", "doc_type", "entry_date", "in_qty", "line_id", "memo", "out_qty", "rate", "company_id", "product_id", "created_at", "updated_at", "movement", "value", "product_label"],
     searchable: true,
     filters: [
       {
@@ -1586,13 +1507,6 @@ const TABLES = [
         type: "select",
         optionsTable: "products",
         optionsLabelKey: "name",
-      },
-      {
-        field: "batch",
-        label: "Batch",
-        type: "select",
-        optionsTable: "batches",
-        optionsLabelKey: "lot",
       },
       {
         field: "doc_type",

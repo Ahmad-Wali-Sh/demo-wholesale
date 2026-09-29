@@ -276,7 +276,7 @@ const VIEWS = [
         index: 2,
         labelKey: "ui.print_block_lines",
         label: "Lines",
-        fields: [{ key: "product_label", labelKey: "purchase_return_lines.product", label: "Product" }, { key: "batch_label", labelKey: "purchase_return_lines.batch", label: "Batch" }, { key: "units", labelKey: "purchase_return_lines.units", label: "Units" }, { key: "cost_price", labelKey: "purchase_return_lines.cost_price", label: "Cost Price" }],
+        fields: [{ key: "product_label", labelKey: "purchase_return_lines.product", label: "Product" }, { key: "units", labelKey: "purchase_return_lines.units", label: "Units" }, { key: "cost_price", labelKey: "purchase_return_lines.cost_price", label: "Cost Price" }],
       },
       {
         index: 3,
@@ -682,7 +682,7 @@ const VIEWS = [
         index: 2,
         labelKey: "ui.print_block_lines",
         label: "Lines",
-        fields: [{ key: "product_label", labelKey: "sale_return_lines.product", label: "Product" }, { key: "batch_label", labelKey: "sale_return_lines.batch", label: "Batch" }, { key: "units", labelKey: "sale_return_lines.units", label: "Units" }, { key: "trade_price", labelKey: "sale_return_lines.trade_price", label: "Trade Price" }],
+        fields: [{ key: "product_label", labelKey: "sale_return_lines.product", label: "Product" }, { key: "units", labelKey: "sale_return_lines.units", label: "Units" }, { key: "trade_price", labelKey: "sale_return_lines.trade_price", label: "Trade Price" }],
       },
       {
         index: 3,
@@ -738,7 +738,7 @@ const VIEWS = [
         index: 2,
         labelKey: "ui.print_block_lines",
         label: "Lines",
-        fields: [{ key: "product_label", labelKey: "stock_adjustment_lines.product", label: "Product" }, { key: "batch_label", labelKey: "stock_adjustment_lines.batch", label: "Batch" }, { key: "units", labelKey: "stock_adjustment_lines.units", label: "Units" }],
+        fields: [{ key: "product_label", labelKey: "stock_adjustment_lines.product", label: "Product" }, { key: "units", labelKey: "stock_adjustment_lines.units", label: "Units" }],
       },
       {
         index: 3,
@@ -782,7 +782,7 @@ const VIEWS = [
         index: 2,
         labelKey: "ui.print_block_lines",
         label: "Lines",
-        fields: [{ key: "product_label", labelKey: "stock_adjustment_lines.product", label: "Product" }, { key: "batch_label", labelKey: "stock_adjustment_lines.batch", label: "Batch" }, { key: "direction", labelKey: "stock_adjustment_lines.direction", label: "Direction" }, { key: "units", labelKey: "stock_adjustment_lines.units", label: "Units" }, { key: "cost_price", labelKey: "stock_adjustment_lines.cost_price", label: "Cost Price" }, { key: "line_reason", labelKey: "stock_adjustment_lines.line_reason", label: "Line Reason" }],
+        fields: [{ key: "product_label", labelKey: "stock_adjustment_lines.product", label: "Product" }, { key: "direction", labelKey: "stock_adjustment_lines.direction", label: "Direction" }, { key: "units", labelKey: "stock_adjustment_lines.units", label: "Units" }, { key: "cost_price", labelKey: "stock_adjustment_lines.cost_price", label: "Cost Price" }, { key: "line_reason", labelKey: "stock_adjustment_lines.line_reason", label: "Line Reason" }],
       },
       {
         index: 3,

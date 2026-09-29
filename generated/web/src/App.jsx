@@ -21,7 +21,7 @@ import {
   useMantineColorScheme,
 } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
-import { IconAdjustments, IconArrowsExchange, IconBook, IconBox, IconBuilding, IconBuildingCommunity, IconBuildingFactory2, IconBuildingStore, IconBusinessplan, IconCalculator, IconCalendar, IconCash, IconCashBanknote, IconCashRegister, IconChartBar, IconCheck, IconChevronDown, IconChevronRight, IconClipboardList, IconCoins, IconDashboard, IconDatabase, IconFileAnalytics, IconFileInvoice, IconHistory, IconLanguage, IconLayoutSidebar, IconLayoutSidebarRight, IconListDetails, IconLogout, IconMap2, IconMapPin, IconMoon, IconPackage, IconPill, IconReceipt2, IconReceiptRefund, IconSearch, IconSettings, IconShoppingCart, IconStethoscope, IconSun, IconTags, IconTransfer, IconTruckDelivery, IconTruckLoading, IconUserCircle, IconUserStar, IconUsers, IconWallet } from '@tabler/icons-react';
+import { IconAdjustments, IconArrowsExchange, IconBook, IconBuilding, IconBuildingCommunity, IconBuildingFactory2, IconBuildingStore, IconBusinessplan, IconCalculator, IconCalendar, IconCash, IconCashBanknote, IconCashRegister, IconChartBar, IconCheck, IconChevronDown, IconChevronRight, IconClipboardList, IconCoins, IconDashboard, IconDatabase, IconFileAnalytics, IconFileInvoice, IconHistory, IconLanguage, IconLayoutSidebar, IconLayoutSidebarRight, IconListDetails, IconLogout, IconMap2, IconMapPin, IconMoon, IconPackage, IconPill, IconReceipt2, IconReceiptRefund, IconSearch, IconSettings, IconShoppingCart, IconStethoscope, IconSun, IconTags, IconTransfer, IconTruckDelivery, IconTruckLoading, IconUserCircle, IconUserStar, IconUsers, IconWallet } from '@tabler/icons-react';
 import CommandPalette from './components/CommandPalette.jsx';
 import NotificationBell from './components/NotificationBell.jsx';
 import NotificationsPage from './pages/Notifications.jsx';
@@ -47,9 +47,6 @@ import Login from './auth/Login.jsx';
 import AreasList from './pages/areas/List.jsx';
 import AreasForm from './pages/areas/Form.jsx';
 import AreasListPrint from './pages/areas/ListPrint.jsx';
-import BatchesList from './pages/batches/List.jsx';
-import BatchesForm from './pages/batches/Form.jsx';
-import BatchesListPrint from './pages/batches/ListPrint.jsx';
 import BookersList from './pages/bookers/List.jsx';
 import BookersForm from './pages/bookers/Form.jsx';
 import BookersListPrint from './pages/bookers/ListPrint.jsx';
@@ -230,7 +227,6 @@ const NAV_SECTIONS = [
     collapsed: false,
     items: [
       { path: "/products", label: "Products", labelKey: "products", table: "products", color: "teal", Icon: IconPill },
-      { path: "/batches", label: "Batches", labelKey: "batches", table: "batches", color: "yellow", Icon: IconBox },
       { path: "/stock_ledger", label: "Stock Ledger", labelKey: "stock_ledger", table: "stock_ledger", color: "yellow", Icon: IconArrowsExchange },
       { path: "/stock_adjustments", label: "Stock Adjustments", labelKey: "stock_adjustments", table: "stock_adjustments", color: "orange", Icon: IconAdjustments },
     ],
@@ -794,8 +790,6 @@ function Shell() {
             <Route path="/accounting" element={<Accounting />} />
             <Route path="/areas" element={<AreasList />} />
             <Route path="/areas/:id" element={<AreasForm />} />
-            <Route path="/batches" element={<BatchesList />} />
-            <Route path="/batches/:id" element={<BatchesForm />} />
             <Route path="/bookers" element={<BookersList />} />
             <Route path="/bookers/:id" element={<BookersForm />} />
             <Route path="/bricks" element={<BricksList />} />
@@ -914,14 +908,6 @@ export default function App() {
         element={
           <ProtectedRoute>
             <AreasListPrint />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/batches/print"
-        element={
-          <ProtectedRoute>
-            <BatchesListPrint />
           </ProtectedRoute>
         }
       />

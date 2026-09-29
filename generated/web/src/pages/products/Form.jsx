@@ -568,7 +568,7 @@ function ProductsFormInner({ initial, record, isNew, id, navigate, queryClient, 
         </Stack>
       </Modal>
 
-      {!isNew && <BatchesSection parentId={id} />}
+      {!isNew && <StockLedgerSection parentId={id} />}
 
       {/* @custom:start(page) */}
       {/* Extra content for this page goes here; preserved on regeneration. */}
@@ -651,31 +651,32 @@ function RelationSelect({ table, labelKey, label, required, value, error, onChan
 }
 
 
-function BatchesSection({ parentId }) {
+function StockLedgerSection({ parentId }) {
   const t = useT();
   const queryClient = useQueryClient();
   const [adding, setAdding] = useState(false);
   const [rowError, setRowError] = useState(null);
 
   const { data: rows, isLoading } = useQuery({
-    queryKey: ["products", parentId, "batches"],
-    queryFn: () => apiGet(`/products/${parentId}/batches`),
+    queryKey: ["products", parentId, "stock_ledger"],
+    queryFn: () => apiGet(`/products/${parentId}/stock_ledger`),
   });
 
   const addForm = useForm({
     initialValues: {
-      batch_no: '',
-      expiry_date: '',
-      quantity: '',
-      source_line: '',
-      cost_price: '',
-      received_on: '',
-      note: '',
+      entry_date: '',
+      doc_type: '',
+      doc_no: '',
+      memo: '',
+      in_qty: '',
+      out_qty: '',
+      rate: '',
+      line_id: '',
     },
   });
 
   function refresh() {
-    queryClient.invalidateQueries({ queryKey: ["products", parentId, "batches"] });
+    queryClient.invalidateQueries({ queryKey: ["products", parentId, "stock_ledger"] });
     queryClient.invalidateQueries({ queryKey: ["products"] });
   }
 
@@ -683,7 +684,7 @@ function BatchesSection({ parentId }) {
     setAdding(true);
     setRowError(null);
     try {
-      await apiPost('/batches', { ...values, product_id: Number(parentId) });
+      await apiPost('/stock_ledger', { ...values, product_id: Number(parentId) });
       refresh();
       addForm.reset();
     } catch (err) {
@@ -697,7 +698,7 @@ function BatchesSection({ parentId }) {
   async function handleRemove(rowId) {
     setRowError(null);
     try {
-      await apiDelete(`/batches/${rowId}`);
+      await apiDelete(`/stock_ledger/${rowId}`);
       refresh();
     } catch (err) {
       setRowError(err.message);
@@ -708,7 +709,7 @@ function BatchesSection({ parentId }) {
   return (
     <Card {...styleTokens.surface}>
       <Group justify="space-between" mb="sm">
-        <Title order={5}>{t("products.batches", "Batches")}</Title>
+        <Title order={5}>{t("products.stock_ledger", "Stock Ledger")}</Title>
         <Text size="sm" c="dimmed">
           {(rows ?? []).length} {(rows ?? []).length === 1 ? 'row' : 'rows'}
         </Text>
@@ -724,26 +725,27 @@ function BatchesSection({ parentId }) {
         <Table {...styleTokens.table}>
           <Table.Thead>
             <Table.Tr>
-              <Table.Th ta={ false ? 'end' : undefined}>{t("batches.batch_no", "Batch No")}</Table.Th>
-              <Table.Th ta={ false ? 'end' : undefined}>{t("batches.expiry_date", "Expiry Date")}</Table.Th>
-              <Table.Th ta={ true ? 'end' : undefined}>{t("batches.days_to_expiry", "Days To Expiry")}</Table.Th>
-              <Table.Th ta={ true ? 'end' : undefined}>{t("batches.quantity", "Quantity")}</Table.Th>
-              <Table.Th ta={ true ? 'end' : undefined}>{t("batches.cost_price", "Cost Price")}</Table.Th>
-              <Table.Th ta={ true ? 'end' : undefined}>{t("batches.stock_value", "Stock Value")}</Table.Th>
-              <Table.Th ta={ false ? 'end' : undefined}>{t("batches.is_expired", "Is Expired")}</Table.Th>
+              <Table.Th ta={ false ? 'end' : undefined}>{t("stock_ledger.entry_date", "Entry Date")}</Table.Th>
+              <Table.Th ta={ false ? 'end' : undefined}>{t("stock_ledger.doc_type", "Doc Type")}</Table.Th>
+              <Table.Th ta={ false ? 'end' : undefined}>{t("stock_ledger.doc_no", "Doc No")}</Table.Th>
+              <Table.Th ta={ true ? 'end' : undefined}>{t("stock_ledger.in_qty", "In Qty")}</Table.Th>
+              <Table.Th ta={ true ? 'end' : undefined}>{t("stock_ledger.out_qty", "Out Qty")}</Table.Th>
+              <Table.Th ta={ true ? 'end' : undefined}>{t("stock_ledger.movement", "Movement")}</Table.Th>
+              <Table.Th ta={ true ? 'end' : undefined}>{t("stock_ledger.rate", "Rate")}</Table.Th>
+              <Table.Th ta={ true ? 'end' : undefined}>{t("stock_ledger.value", "Value")}</Table.Th>
               <Table.Th w={60} />
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
             {isLoading ? (
               <Table.Tr>
-                <Table.Td colSpan={ 7 + 1}>
+                <Table.Td colSpan={ 8 + 1}>
                   <Text size="sm" c="dimmed">{t('ui.loading', 'Loading')}</Text>
                 </Table.Td>
               </Table.Tr>
             ) : (rows ?? []).length === 0 ? (
               <Table.Tr>
-                <Table.Td colSpan={ 7 + 1}>
+                <Table.Td colSpan={ 8 + 1}>
                   <Text size="sm" c="dimmed">{t('ui.nothing_yet', 'Nothing here yet')}</Text>
                 </Table.Td>
               </Table.Tr>
@@ -751,25 +753,28 @@ function BatchesSection({ parentId }) {
               (rows ?? []).map((row) => (
                 <Table.Tr key={row.id}>
                   <Table.Td className={ false ? 'numeric-cell' : undefined}>
-                    {formatValue(row["batch_no"], "string")}
+                    {formatValue(row["entry_date"], "date")}
                   </Table.Td>
                   <Table.Td className={ false ? 'numeric-cell' : undefined}>
-                    {formatValue(row["expiry_date"], "date")}
-                  </Table.Td>
-                  <Table.Td className={ true ? 'numeric-cell' : undefined}>
-                    {formatValue(row["days_to_expiry"], "int")}
-                  </Table.Td>
-                  <Table.Td className={ true ? 'numeric-cell' : undefined}>
-                    {formatValue(row["quantity"], "int")}
-                  </Table.Td>
-                  <Table.Td className={ true ? 'numeric-cell' : undefined}>
-                    {formatValue(row["cost_price"], "decimal")}
-                  </Table.Td>
-                  <Table.Td className={ true ? 'numeric-cell' : undefined}>
-                    {formatValue(row["stock_value"], "decimal")}
+                    {formatValue(row["doc_type"], "enum")}
                   </Table.Td>
                   <Table.Td className={ false ? 'numeric-cell' : undefined}>
-                    {formatValue(row["is_expired"], "boolean")}
+                    {formatValue(row["doc_no"], "string")}
+                  </Table.Td>
+                  <Table.Td className={ true ? 'numeric-cell' : undefined}>
+                    {formatValue(row["in_qty"], "int")}
+                  </Table.Td>
+                  <Table.Td className={ true ? 'numeric-cell' : undefined}>
+                    {formatValue(row["out_qty"], "int")}
+                  </Table.Td>
+                  <Table.Td className={ true ? 'numeric-cell' : undefined}>
+                    {formatValue(row["movement"], "int")}
+                  </Table.Td>
+                  <Table.Td className={ true ? 'numeric-cell' : undefined}>
+                    {formatValue(row["rate"], "decimal")}
+                  </Table.Td>
+                  <Table.Td className={ true ? 'numeric-cell' : undefined}>
+                    {formatValue(row["value"], "decimal")}
                   </Table.Td>
                   <Table.Td>
                     <Button
@@ -792,43 +797,49 @@ function BatchesSection({ parentId }) {
 
       <form onSubmit={addForm.onSubmit(handleAdd)}>
         <Group align="flex-end" gap="sm" wrap="wrap">
-          <TextInput label={t("batches.batch_no", "Batch No")} required={ false } {...addForm.getInputProps("batch_no")} />
           <DateField
-            label={t("batches.expiry_date", "Expiry Date")}
-            required={ false }
-            value={addForm.values.expiry_date}
-            onChange={(v) => addForm.setFieldValue("expiry_date", v)}
+            label={t("stock_ledger.entry_date", "Entry Date")}
+            required={ true }
+            value={addForm.values.entry_date}
+            onChange={(v) => addForm.setFieldValue("entry_date", v)}
           />
+          <Select
+            label={t("stock_ledger.doc_type", "Doc Type")}
+            required={ true }
+            data={[{ value: "opening", label: t("stock_ledger.doc_type.opening", "opening") }, { value: "purchase", label: t("stock_ledger.doc_type.purchase", "purchase") }, { value: "purchase_return", label: t("stock_ledger.doc_type.purchase_return", "purchase_return") }, { value: "sale", label: t("stock_ledger.doc_type.sale", "sale") }, { value: "sale_return", label: t("stock_ledger.doc_type.sale_return", "sale_return") }, { value: "adjustment", label: t("stock_ledger.doc_type.adjustment", "adjustment") }]}
+            {...addForm.getInputProps("doc_type")}
+          />
+          <TextInput label={t("stock_ledger.doc_no", "Doc No")} required={ false } {...addForm.getInputProps("doc_no")} />
+          <TextInput label={t("stock_ledger.memo", "Memo")} required={ false } {...addForm.getInputProps("memo")} />
           <NumberInput
-            label={t("batches.quantity", "Quantity")}
+            label={t("stock_ledger.in_qty", "In Qty")}
             required={ false }
             allowDecimal={false}
             w={120}
-            {...addForm.getInputProps("quantity")}
+            {...addForm.getInputProps("in_qty")}
           />
           <NumberInput
-            label={t("batches.source_line", "Source Line")}
+            label={t("stock_ledger.out_qty", "Out Qty")}
             required={ false }
             allowDecimal={false}
             w={120}
-            {...addForm.getInputProps("source_line")}
+            {...addForm.getInputProps("out_qty")}
           />
           <NumberInput
-            label={t("batches.cost_price", "Cost Price")}
+            label={t("stock_ledger.rate", "Rate")}
             required={ false }
             decimalScale={2}
             fixedDecimalScale
-            min={ 0 }
             w={130}
-            {...addForm.getInputProps("cost_price")}
+            {...addForm.getInputProps("rate")}
           />
-          <DateField
-            label={t("batches.received_on", "Received On")}
+          <NumberInput
+            label={t("stock_ledger.line_id", "Line Id")}
             required={ false }
-            value={addForm.values.received_on}
-            onChange={(v) => addForm.setFieldValue("received_on", v)}
+            allowDecimal={false}
+            w={120}
+            {...addForm.getInputProps("line_id")}
           />
-          <TextInput label={t("batches.note", "Note")} required={ false } {...addForm.getInputProps("note")} />
           <Button type="submit" loading={adding} leftSection={<IconPlus size={16} />}>
             {t('ui.add', 'Add')}
           </Button>

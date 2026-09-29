@@ -33,7 +33,7 @@ const insertEntry = db.statement(`
 // AUDITED is the compiled set of tables whose writes are logged. A table
 // outside it produces no entry, and no route file for it calls record()
 // at all - the check here is belt and braces for @custom code.
-const AUDITED = new Set(["areas", "batches", "bookers", "bricks", "cash_accounts", "cash_book", "customer_ledger", "customer_voucher_lines", "customer_vouchers", "customers", "dosage_forms", "expense_heads", "expense_lines", "expenses", "loan_accounts", "loan_ledger", "loan_transactions", "product_categories", "products", "profit_adjustments", "purchase_lines", "purchase_return_lines", "purchase_returns", "purchases", "sale_invoice_lines", "sale_invoices", "sale_order_lines", "sale_orders", "sale_return_lines", "sale_returns", "salesmen", "stock_adjustment_lines", "stock_adjustments", "stock_ledger", "supplier_ledger", "supplier_voucher_lines", "supplier_vouchers", "suppliers", "towns", "users", "visitors"]);
+const AUDITED = new Set(["areas", "bookers", "bricks", "cash_accounts", "cash_book", "customer_ledger", "customer_voucher_lines", "customer_vouchers", "customers", "dosage_forms", "expense_heads", "expense_lines", "expenses", "loan_accounts", "loan_ledger", "loan_transactions", "product_categories", "products", "profit_adjustments", "purchase_lines", "purchase_return_lines", "purchase_returns", "purchases", "sale_invoice_lines", "sale_invoices", "sale_order_lines", "sale_orders", "sale_return_lines", "sale_returns", "salesmen", "stock_adjustment_lines", "stock_adjustments", "stock_ledger", "supplier_ledger", "supplier_voucher_lines", "supplier_vouchers", "suppliers", "towns", "users", "visitors"]);
 
 // diff returns only the fields that actually changed.
 //

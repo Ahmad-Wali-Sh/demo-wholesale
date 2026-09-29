@@ -548,6 +548,8 @@ router.get('/:id', async (req, res) => {
 // The states in which a sale_orders record is finished: moved on by a
 // transition, never edited or deleted.
 const LOCKED = ["invoiced", "cancelled"];
+// Locked states in which the record may still be deleted, never edited.
+const DELETABLE = ["cancelled"];
 
 // lockedState returns the record's state when it is a locked one.
 async function lockedState(id) {
@@ -741,7 +743,7 @@ router.delete('/:id', async (req, res) => {
   if (level === 'false') return res.status(403).json({ error: 'forbidden' });
   {
     const state = await lockedState(req.params.id);
-    if (state) return res.status(409).json({ error: `this sale order is ${state.replace(/_/g, ' ')}; it can no longer be deleted` });
+    if (state && !DELETABLE.includes(state)) return res.status(409).json({ error: `this sale order is ${state.replace(/_/g, ' ')}; it can no longer be deleted` });
   }
   try {
     // Auditing a delete needs the row before it goes, so it is fetched

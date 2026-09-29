@@ -79,21 +79,21 @@ const PRINT_SHEETS = [
 ];
 // Each cell's line key, and whether the line cannot be saved without it:
 // Tab and Enter do not leave such a cell empty on a line being filled in.
-const LINE_KEYS = ["product_id", "batch_id", "units", "trade_price", "line_reason"];
-const LINE_REQUIRED = [true, false, true, true, false];
+const LINE_KEYS = ["product_id", "units", "trade_price", "restock", "line_reason"];
+const LINE_REQUIRED = [true, true, true, false, false];
 const isBlankValue = (v) => v === null || v === undefined || v === '';
 
 // Two lines are the same line when all of these agree - the item, and
 // whatever else tells two of it apart (a batch, in or out). The same
 // thing twice is one line with more of it.
-const MERGE_BY = ["product_id", "batch_id"];
+const MERGE_BY = ["product_id"];
 // A line is not an item until these are chosen.
-const MERGE_ITEM = ["product_id", "batch_id"];
+const MERGE_ITEM = ["product_id"];
 // Picking one of these merges at once; a typed key merges on Save.
-const MERGE_TRIGGER = ["product_id", "batch_id"];
+const MERGE_TRIGGER = ["product_id"];
 // The quantities that add up. A repeat pick with none typed adds one to the first.
 const MERGE_ADD = ["units"];
-const MERGE_ADD_CELL = 2;
+const MERGE_ADD_CELL = 1;
 
 const isItem = (line) => MERGE_ITEM.every((k) => line[k] !== undefined && line[k] !== null && line[k] !== '');
 const mergeKey = (line) => MERGE_BY.map((k) => String(line[k] ?? '')).join('\u0001');
@@ -169,6 +169,8 @@ const SAVE_AND = TRANSITIONS.find((tr) => tr.from === INITIAL_STATE && tr.to ===
 // edited or deleted. The API refuses the edit too; this only stops the
 // page from offering one.
 const LOCKED = ["posted", "cancelled"];
+// Locked states whose records may still be deleted (never edited).
+const DELETABLE = ["cancelled"];
 
 
 // A key that is stable across re-orders, which the array index is not.
@@ -189,9 +191,9 @@ function emptyLine() {
     id: null,
     _key: nextLineKey(),
     product_id: null,
-    batch_id: null,
     units: '',
     trade_price: '',
+    restock: true,
     line_reason: '',
     ...lineDefaults,
   };
@@ -305,7 +307,7 @@ const PREFILL = {
     fields: [["currency", "currency"], ["customer_id", "customer_id"], ["exchange_rate", "exchange_rate"], ["sale_invoice_id", "id"]],
     lines: {
       from: "sale_invoice_lines",
-      fields: [["batch_id", "batch_id"], ["product_id", "product_id"], ["trade_price", "trade_price"], ["units", "units"]],
+      fields: [["product_id", "product_id"], ["trade_price", "trade_price"], ["units", "units"]],
     },
   },
 };
@@ -588,47 +590,10 @@ function SaleReturnsDocumentInner({ record, isNew, id, navigate, queryClient, pr
   }, []);
 
 
-  // Pre-selecting a line's record: first-expiry-first-out and its
-  // cousins.
-  //
-  // It is a DEFAULT and never a constraint. It fills a cell that is
-  // empty and leaves alone one somebody chose, because a rule that could
-  // not be overridden is a guard and belongs in actions:.
-  //
-  // It resolves through the target's ORDINARY list route, with that
-  // table's own declared filter and its own whitelisted sort key - so it
-  // can only ever pick a row the operator could have picked, and it
-  // needed no endpoint of its own.
-  const resolveLineDefaults = useCallback((index, patch) => {
-    if (patch['product_id'] !== undefined && patch['product_id'] !== null && patch['product_id'] !== '') {
-      apiGet(
-        `/batches?f[product]=${patch['product_id']}&sort=expiry_date&dir=asc&per_page=1`
-      )
-        .then((found) => {
-          const rows = found?.data ?? [];
-          const hit = rows[0] ?? null;
-          if (!hit) return;
-          setLines((current) =>
-            current.map((line, i) => {
-              if (i !== index) return line;
-              const chosen = line['batch_id'];
-              if (chosen !== null && chosen !== undefined && chosen !== '') return line;
-              return { ...line, ['batch_id']: hit.id };
-            })
-          );
-        })
-        .catch(() => {
-          // A default that cannot be resolved is an empty cell, not a
-          // document that refuses to be entered.
-        });
-    }
-  }, []);
-
   const setLine = useCallback((index, patch) => {
     setCellError((c) => (c && c.index === index && LINE_KEYS[c.field] in patch ? null : c));
     setLines((current) => current.map((line, i) => (i === index ? deriveLine({ ...line, ...patch }, headerRef.current, queryClient) : line)));
-    resolveLineDefaults(index, patch);
-  }, [resolveLineDefaults]);
+  }, []);
 
   const removeLine = useCallback((index) => {
     setLines((current) => current.filter((_, i) => i !== index));
@@ -1122,14 +1087,14 @@ function SaleReturnsDocumentInner({ record, isNew, id, navigate, queryClient, pr
             column (what the line IS - the product) takes the rest, never
             less than its minimum: below the sum the grid scrolls sideways
             instead of squeezing the name away, with the item pinned. */}
-        <Table.ScrollContainer minWidth={phone ? 0 : 946} maxHeight={phone ? undefined : 'min(58vh, 620px)'} type="native">
+        <Table.ScrollContainer minWidth={phone ? 0 : 818} maxHeight={phone ? undefined : 'min(58vh, 620px)'} type="native">
           <Table {...styleTokens.table} layout={phone ? undefined : 'fixed'} stickyHeader className="line-grid stack-table" onFocus={(e) => keepCellInView(e.target)}>
             <Table.Thead>
               <Table.Tr>
                 <Table.Th data-pin title={t("sale_return_lines.product", "Product")}>{t("sale_return_lines.product.short", t("sale_return_lines.product", "Product"))}<span className="req-mark" aria-hidden="true">*</span></Table.Th>
-                <Table.Th w={200} title={t("sale_return_lines.batch", "Batch")}>{t("sale_return_lines.batch.short", t("sale_return_lines.batch", "Batch"))}</Table.Th>
                 <Table.Th w={80} ta="end" title={t("sale_return_lines.units", "Units")}>{t("sale_return_lines.units.short", t("sale_return_lines.units", "Units"))}<span className="req-mark" aria-hidden="true">*</span></Table.Th>
                 <Table.Th w={100} ta="end" title={t("sale_return_lines.trade_price", "Trade Price")}>{t("sale_return_lines.trade_price.short", t("sale_return_lines.trade_price", "Trade Price"))}<span className="req-mark" aria-hidden="true">*</span></Table.Th>
+                <Table.Th w={72} title={t("sale_return_lines.restock", "Restock")}>{t("sale_return_lines.restock.short", t("sale_return_lines.restock", "Restock"))}</Table.Th>
                 <Table.Th w={130} title={t("sale_return_lines.line_reason", "Line Reason")}>{t("sale_return_lines.line_reason.short", t("sale_return_lines.line_reason", "Line Reason"))}</Table.Th>
                 <Table.Th ta="end" w={112}>{t('ui.amount', 'Amount')}</Table.Th>
                 <Table.Th w={44} />
@@ -1306,7 +1271,7 @@ function SaleReturnsDocumentInner({ record, isNew, id, navigate, queryClient, pr
             </Menu>
           </Group>
 
-          {!isNew && canDelete && (!locked) && (
+          {!isNew && canDelete && (!locked || DELETABLE.includes(String(header.status))) && (
             <Button
                 size={phone ? 'sm' : undefined}
               color="red"
@@ -1373,22 +1338,30 @@ const LineRow = memo(function LineRow({ line, index, setLine, removeLine, onKeyD
           </Text>
         )}
       </Table.Td>
-      <Table.Td data-cell={1} data-wide data-label={t("sale_return_lines.batch", "Batch")}>
-        <RelationSelect
-          table="batches"
-          labelKey="lot"
-          value={line.batch_id}
-          onChange={(v, row) => setLine(index, applyAutoFill(line, "batch_id", v, row))}
-          onKeyDown={(e) => onKeyDown(e, index, 1)}
-          compact
-        />
-      </Table.Td>
-      <Table.Td data-cell={2} data-invalid={need(2) || undefined} data-label={t("sale_return_lines.units", "Units")}>
+      <Table.Td data-cell={1} data-invalid={need(1) || undefined} data-label={t("sale_return_lines.units", "Units")}>
         <NumberInput
           allowDecimal={false}
           min={ 1 }
           value={line.units}
           onChange={(v) => setLine(index, { units: v })}
+          onKeyDown={(e) => onKeyDown(e, index, 1)}
+          size="xs"
+          ta="end"
+          hideControls
+        />
+        {need(1) && (
+          <Text size="xs" c="red" className="cell-hint">
+            {t('ui.cell_required', 'Fill this in first')}
+          </Text>
+        )}
+      </Table.Td>
+      <Table.Td data-cell={2} data-invalid={need(2) || undefined} data-label={t("sale_return_lines.trade_price", "Trade Price")}>
+        <NumberInput
+          decimalScale={2}
+          fixedDecimalScale
+          min={ 0 }
+          value={line.trade_price}
+          onChange={(v) => setLine(index, { trade_price: v })}
           onKeyDown={(e) => onKeyDown(e, index, 2)}
           size="xs"
           ta="end"
@@ -1400,23 +1373,12 @@ const LineRow = memo(function LineRow({ line, index, setLine, removeLine, onKeyD
           </Text>
         )}
       </Table.Td>
-      <Table.Td data-cell={3} data-invalid={need(3) || undefined} data-label={t("sale_return_lines.trade_price", "Trade Price")}>
-        <NumberInput
-          decimalScale={2}
-          fixedDecimalScale
-          min={ 0 }
-          value={line.trade_price}
-          onChange={(v) => setLine(index, { trade_price: v })}
+      <Table.Td data-cell={3} data-label={t("sale_return_lines.restock", "Restock")}>
+        <Switch
+          checked={Boolean(line.restock)}
+          onChange={(e) => setLine(index, { restock: e.currentTarget.checked })}
           onKeyDown={(e) => onKeyDown(e, index, 3)}
-          size="xs"
-          ta="end"
-          hideControls
         />
-        {need(3) && (
-          <Text size="xs" c="red" className="cell-hint">
-            {t('ui.cell_required', 'Fill this in first')}
-          </Text>
-        )}
       </Table.Td>
       <Table.Td data-cell={4} data-label={t("sale_return_lines.line_reason", "Line Reason")}>
         <TextInput

@@ -49,7 +49,6 @@ const DEFAULT_VALUES = {
   cost_price: 0,
   sale_invoice_id: null,
   product_id: null,
-  batch_id: null,
 };
 
 // Validation mirrors the schema's own constraints, so the form refuses
@@ -380,15 +379,6 @@ function SaleInvoiceLinesFormInner({ initial, record, isNew, id, navigate, query
               value={form.values.product_id}
               error={form.errors.product_id}
               onChange={(v) => form.setFieldValue("product_id", v)}
-            />
-            <RelationSelect
-              table="batches"
-              labelKey="lot"
-              label={t("sale_invoice_lines.batch", "Batch")}
-              required={ false }
-              value={form.values.batch_id}
-              error={form.errors.batch_id}
-              onChange={(v) => form.setFieldValue("batch_id", v)}
             />
           </SimpleGrid>
         </Card>

@@ -154,17 +154,6 @@ const COLUMNS = [
     isLink: false,
     fit: "nowrap",
   },
-  {
-    key: "batch_label",
-    // labelKey is what a translation overrides; label is the English
-    // text the schema produced, used when there is no translation.
-    labelKey: "sale_invoice_lines.batch",
-    label: "Batch",
-    kind: "string",
-    numeric: false,
-    isLink: false,
-    fit: "name",
-  },
 ];
 
 // Compiled from this table's ui.filters. The FilterBar renders these; the
@@ -185,14 +174,6 @@ const FILTERS = [
     type: "select",
     optionsTable: "products",
     optionsLabelKey: "name",
-  },
-  {
-    field: "batch",
-    labelKey: "sale_invoice_lines.batch",
-    label: "Batch",
-    type: "select",
-    optionsTable: "batches",
-    optionsLabelKey: "lot",
   },
   {
     field: "units",

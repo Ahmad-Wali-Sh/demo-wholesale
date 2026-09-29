@@ -49,7 +49,6 @@ const META_1 = [
 
 const LINES_2 = [
   { key: "product_label", labelKey: "purchase_return_lines.product", label: "Product", kind: "string", numeric: false },
-  { key: "batch_label", labelKey: "purchase_return_lines.batch", label: "Batch", kind: "string", numeric: false },
   { key: "units", labelKey: "purchase_return_lines.units", label: "Units", kind: "int", numeric: true },
   { key: "cost_price", labelKey: "purchase_return_lines.cost_price", label: "Cost Price", kind: "decimal", numeric: true },
 ];

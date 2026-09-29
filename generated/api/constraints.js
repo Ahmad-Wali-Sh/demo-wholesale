@@ -69,7 +69,6 @@ const CHECK_MESSAGES = {
 // The same sentences, keyed by the name each CHECK was given - which is
 // how PostgreSQL reports one.
 const CHECK_MESSAGES_BY_NAME = {
-  "batches_cost_price_check": "Cost Price cannot be negative.",
   "bookers_commission_rate_check": "Commission Rate must be between 0 and 100.",
   "bookers_target_amount_check": "Target Amount cannot be negative.",
   "cash_accounts_currency_check": "Currency must be one of: AFN, USD, PKR, EUR, IRR, TRY.",

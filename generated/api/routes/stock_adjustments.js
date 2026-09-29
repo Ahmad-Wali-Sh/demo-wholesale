@@ -16,6 +16,7 @@ const {
   Forbidden,
   present,
   booleanValue,
+  listValue,
   numberValue,
   stringValue,
 } = require('../list.js');
@@ -161,20 +162,10 @@ function requireLinePermission(role, verbs) {
 // has already spent.
 // ---------------------------------------------------------------------
 
-const STOCK_ADJUSTMENT_LINES_WRITABLE = ["cost_price", "direction", "line_reason", "units", "batch_id", "product_id"];
+const STOCK_ADJUSTMENT_LINES_WRITABLE = ["cost_price", "direction", "line_reason", "units", "product_id"];
 // Written from the document, never from the body.
 const STOCK_ADJUSTMENT_LINES_COMPANY = ["company_id"];
-const STOCK_ADJUSTMENT_LINES_SELECT = ["id", "cost_price", "direction", "line_reason", "units", "company_id", "batch_id", "product_id", "stock_adjustment_id", "created_at", "updated_at", "(CASE WHEN (((CASE (stock_adjustment_lines.direction = 'increase') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN stock_adjustment_lines.units ELSE 0 END) AS in_units", "(CASE WHEN (((CASE (stock_adjustment_lines.direction = 'increase') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN (stock_adjustment_lines.units * stock_adjustment_lines.cost_price) ELSE (-(stock_adjustment_lines.units * stock_adjustment_lines.cost_price)) END) AS line_value", "(CASE WHEN (((CASE (stock_adjustment_lines.direction = 'decrease') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN stock_adjustment_lines.units ELSE 0 END) AS out_units", "(CASE WHEN (((CASE (stock_adjustment_lines.direction = 'increase') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN (stock_adjustment_lines.units * stock_adjustment_lines.cost_price) ELSE 0 END) AS value_in", "(CASE WHEN (((CASE (stock_adjustment_lines.direction = 'decrease') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN (stock_adjustment_lines.units * stock_adjustment_lines.cost_price) ELSE 0 END) AS value_out", "(SELECT (COALESCE(batches.batch_no, '—')) FROM batches WHERE batches.id = stock_adjustment_lines.batch_id) AS batch_label", "(SELECT products.name FROM products WHERE products.id = stock_adjustment_lines.product_id) AS product_label", "(SELECT stock_adjustments.adjustment_no FROM stock_adjustments WHERE stock_adjustments.id = stock_adjustment_lines.stock_adjustment_id) AS stock_adjustment_label"];
-
-// The child's schema defaults. They reach SQLite through each column's
-// own DEFAULT clause either way; what they are needed for HERE is the
-// row a line's own actions read. A line saved without a discount left
-// `new.discount` undefined, and the posting rule that added it to the
-// amount got NaN.
-const STOCK_ADJUSTMENT_LINES_DEFAULTS = {
-  cost_price: 0,
-  direction: "decrease",
-};
+const STOCK_ADJUSTMENT_LINES_SELECT = ["id", "cost_price", "direction", "line_reason", "units", "company_id", "product_id", "stock_adjustment_id", "created_at", "updated_at", "(CASE WHEN (((CASE (stock_adjustment_lines.direction = 'increase') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN stock_adjustment_lines.units ELSE 0 END) AS in_units", "(CASE WHEN (((CASE (stock_adjustment_lines.direction = 'increase') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN (stock_adjustment_lines.units * stock_adjustment_lines.cost_price) ELSE (-(stock_adjustment_lines.units * stock_adjustment_lines.cost_price)) END) AS line_value", "(CASE WHEN (((CASE (stock_adjustment_lines.direction = 'decrease') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN stock_adjustment_lines.units ELSE 0 END) AS out_units", "(CASE WHEN (((CASE (stock_adjustment_lines.direction = 'increase') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN (stock_adjustment_lines.units * stock_adjustment_lines.cost_price) ELSE 0 END) AS value_in", "(CASE WHEN (((CASE (stock_adjustment_lines.direction = 'decrease') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN (stock_adjustment_lines.units * stock_adjustment_lines.cost_price) ELSE 0 END) AS value_out", "(SELECT products.name FROM products WHERE products.id = stock_adjustment_lines.product_id) AS product_label", "(SELECT stock_adjustments.adjustment_no FROM stock_adjustments WHERE stock_adjustments.id = stock_adjustment_lines.stock_adjustment_id) AS stock_adjustment_label"];
 
 function readLines(body) {
   const raw = body["stock_adjustment_lines"];
@@ -189,13 +180,6 @@ function readLines(body) {
 // one, but an API client and a form left open across a switch both can.
 async function lineCrossCompany(body, companyId) {
   if (companyId === null || companyId === undefined) return null;
-  if (body.batch_id !== undefined && body.batch_id !== null) {
-    const row = await db.get('SELECT company_id FROM batches WHERE id = ?', [body.batch_id]);
-    if (!row) return 'that Batch no longer exists';
-    if (row.company_id !== companyId) {
-      return 'that Batch belongs to another company and cannot be used on this document';
-    }
-  }
   if (body.product_id !== undefined && body.product_id !== null) {
     const row = await db.get('SELECT company_id FROM products WHERE id = ?', [body.product_id]);
     if (!row) return 'that Product no longer exists';
@@ -236,9 +220,6 @@ async function insertLine(parentId, line, postUser, postCompany) {
     const wrong = await lineCrossCompany(body, body.company_id);
     if (wrong) throw new Error(wrong);
   }
-  for (const [column, value] of Object.entries(STOCK_ADJUSTMENT_LINES_DEFAULTS)) {
-    if (body[column] === undefined || body[column] === null) body[column] = value;
-  }
 
   const fields = STOCK_ADJUSTMENT_LINES_WRITABLE.filter((c) => body[c] !== undefined)
     .concat(STOCK_ADJUSTMENT_LINES_COMPANY);
@@ -246,20 +227,7 @@ async function insertLine(parentId, line, postUser, postCompany) {
   const placeholders = fields.map(() => '?').join(', ');
   const values = fields.map((c) => toSQLite(body[c]));
 
-  const newRow = body;
-  const stock_adjustment = newRow?.stock_adjustment_id == null ? null : await db.get('SELECT * FROM stock_adjustments WHERE id = ?', [newRow.stock_adjustment_id]);
-  if (!((newRow.units > 0))) {
-    throw new Error("An adjustment line has to move at least one unit.");
-  }
-
   const info = await db.run(`INSERT INTO stock_adjustment_lines (${fields.join(', ')}) VALUES (${placeholders})`, values);
-  // The line now has an id, and its own actions are entitled to it -
-  // the same rule the standalone create route follows. A line that
-  // copies a cost onto itself, or writes a register entry naming the
-  // line that caused it, addresses no row at all without this.
-  newRow.id = info.lastInsertRowid;
-      await db.run("UPDATE batches SET quantity = (quantity + (CASE WHEN (((CASE (CAST(? AS TEXT) = 'increase') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN CAST(? AS INTEGER) ELSE (-CAST(? AS INTEGER)) END)) WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [newRow.direction, newRow.units, newRow.units, newRow.batch_id]);
-      await db.run("INSERT INTO stock_ledger (batch_id, doc_no, doc_type, entry_date, in_qty, memo, out_qty, product_id, rate, company_id) VALUES (CAST(? AS INTEGER), CAST(? AS TEXT), 'adjustment', CAST(? AS TEXT), (CASE WHEN (((CASE (CAST(? AS TEXT) = 'increase') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN CAST(? AS INTEGER) ELSE 0 END), (COALESCE(CAST(CAST(? AS TEXT) AS TEXT), '') || COALESCE(CAST(COALESCE((COALESCE(CAST(' - ' AS TEXT), '') || COALESCE(CAST(CAST(? AS TEXT) AS TEXT), '')), '') AS TEXT), '')), (CASE WHEN (((CASE (CAST(? AS TEXT) = 'decrease') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN CAST(? AS INTEGER) ELSE 0 END), CAST(? AS INTEGER), CAST(? AS DOUBLE PRECISION), ?)", [newRow.batch_id, need(stock_adjustment, "stock_adjustment_lines", "stock_adjustment").adjustment_no, need(stock_adjustment, "stock_adjustment_lines", "stock_adjustment").adjustment_date, newRow.direction, newRow.units, need(stock_adjustment, "stock_adjustment_lines", "stock_adjustment").reason, newRow.line_reason, newRow.direction, newRow.units, newRow.product_id, newRow.cost_price, newRow.company_id]);
   return info;
 }
 
@@ -277,19 +245,13 @@ async function updateLine(oldRow, line, postUser, postCompany) {
   const fields = STOCK_ADJUSTMENT_LINES_WRITABLE.filter((c) => body[c] !== undefined);
   if (fields.length === 0) return;
 
-  const newRow = { ...oldRow, ...body };
-
   const assignments = fields.map((c) => `${c} = ?`).join(', ');
   const values = fields.map((c) => toSQLite(body[c]));
   await db.run(`UPDATE stock_adjustment_lines SET ${assignments} WHERE id = ?`, [...values, oldRow.id]);
-      await db.run("UPDATE batches SET quantity = (quantity - (CASE WHEN (((CASE (CAST(? AS TEXT) = 'increase') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN CAST(? AS INTEGER) ELSE (-CAST(? AS INTEGER)) END)) WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [oldRow.direction, oldRow.units, oldRow.units, oldRow.batch_id]);
-      await db.run("UPDATE batches SET quantity = (quantity + (CASE WHEN (((CASE (CAST(? AS TEXT) = 'increase') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN CAST(? AS INTEGER) ELSE (-CAST(? AS INTEGER)) END)) WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [newRow.direction, newRow.units, newRow.units, newRow.batch_id]);
 }
 
 async function deleteLine(oldRow, postUser, postCompany) {
   await db.run(`DELETE FROM stock_adjustment_lines WHERE id = ?`, [oldRow.id]);
-      await db.run("UPDATE batches SET quantity = (quantity - (CASE WHEN (((CASE (CAST(? AS TEXT) = 'increase') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN CAST(? AS INTEGER) ELSE (-CAST(? AS INTEGER)) END)) WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [oldRow.direction, oldRow.units, oldRow.units, oldRow.batch_id]);
-      await db.run("INSERT INTO stock_ledger (batch_id, doc_no, doc_type, entry_date, in_qty, memo, out_qty, product_id, rate, company_id) VALUES (CAST(? AS INTEGER), 'SA line removed', 'adjustment', to_char(CURRENT_DATE, 'YYYY-MM-DD'), (CASE WHEN (((CASE (CAST(? AS TEXT) = 'decrease') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN CAST(? AS INTEGER) ELSE 0 END), 'Stock adjustment line removed', (CASE WHEN (((CASE (CAST(? AS TEXT) = 'increase') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN CAST(? AS INTEGER) ELSE 0 END), CAST(? AS INTEGER), CAST(? AS DOUBLE PRECISION), ?)", [oldRow.batch_id, oldRow.direction, oldRow.units, oldRow.direction, oldRow.units, oldRow.product_id, oldRow.cost_price, oldRow.company_id]);
 }
 
 // syncLines reconciles a document's lines with the array the client sent.
@@ -377,9 +339,10 @@ function buildListQuery(req, level) {
       where.push('reason = ?');
       whereParams.push(stringValue(f['reason'], 'reason'));
     }
-    if (present(f['status'])) {
-      where.push('status = ?');
-      whereParams.push(stringValue(f['status'], 'status'));
+    if (present(f['status']?.in)) {
+      const values = listValue(f['status'].in, 'status').map((v) => stringValue(v, 'status'));
+      where.push(`status IN (${values.map(() => '?').join(', ')})`);
+      whereParams.push(...values);
     }
     if (present(f['claimable'])) {
       where.push('claimable = ?');
@@ -576,6 +539,8 @@ router.get('/:id', async (req, res) => {
 // The states in which a stock_adjustments record is finished: moved on by a
 // transition, never edited or deleted.
 const LOCKED = ["posted", "cancelled"];
+// Locked states in which the record may still be deleted, never edited.
+const DELETABLE = ["cancelled"];
 
 // lockedState returns the record's state when it is a locked one.
 async function lockedState(id) {
@@ -736,7 +701,7 @@ router.put('/:id', async (req, res) => {
     // "own" restriction), so a document this role cannot see 404s here
     // rather than having its lines rewritten.
     const fetchParams = [req.params.id];
-    let fetchSql = `SELECT * FROM stock_adjustments WHERE id = ?`;
+    let fetchSql = `${SELECT_SQL} WHERE id = ?`;
     if (req.company.id !== null) {
       fetchSql += ` AND company_id = ?`;
       fetchParams.push(req.company.id);
@@ -762,6 +727,60 @@ router.put('/:id', async (req, res) => {
       // what will be committed - and so a guard further down that
       // rejects unwinds this read along with everything else.
       newRow = await db.get(`${SELECT_SQL} WHERE id = ?`, [oldRow.id]);
+      // `each:` - once per line of the document, every step for one line
+      // before the next line, so the second line of a product sees what
+      // the first one did.
+      {
+        for (const line of await selectLines(newRow.id)) {
+          if ((((newRow.status === "posted") && (oldRow.status !== "posted")) && (need(line, "stock_adjustments", "line").direction === "decrease"))) {
+            const line__product = line.product_id == null ? null : await db.get("SELECT id, active, barcode, code, cost_price, generic_name, min_stock, name, narcotic, pack_size, photo, rack_no, retail_price, strength, trade_price, units_per_carton, company_id, category_id, dosage_form_id, supplier_id, created_at, updated_at, (CASE ((COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) <= products.min_stock) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END) AS is_low, (CASE WHEN (((CASE (products.trade_price > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN ROUND(CAST((CAST(((products.trade_price - products.cost_price) * 100) AS DOUBLE PRECISION) / products.trade_price) AS NUMERIC), 2) ELSE 0 END) AS margin_percent, ((COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) * products.trade_price) AS retail_value, (COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) AS stock, ((COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) * products.cost_price) AS stock_value, (SELECT product_categories.name FROM product_categories WHERE product_categories.id = products.category_id) AS category_label, (SELECT dosage_forms.name FROM dosage_forms WHERE dosage_forms.id = products.dosage_form_id) AS dosage_form_label, (SELECT suppliers.name FROM suppliers WHERE suppliers.id = products.supplier_id) AS supplier_label FROM products WHERE id = ?", [line.product_id]);
+            if (!((need(line__product, "stock_adjustments", "line.product").stock >= need(line, "stock_adjustments", "line").units))) {
+              throw new Error(String((need(line__product, "stock_adjustments", "line.product").name) ?? '') + ": only " + String((need(line__product, "stock_adjustments", "line.product").stock) ?? '') + " in stock, this adjustment takes out " + String((need(line, "stock_adjustments", "line").units) ?? ''));
+            }
+          }
+          if (((newRow.status === "posted") && (oldRow.status !== "posted"))) {
+            const line__product = line.product_id == null ? null : await db.get('SELECT * FROM products WHERE id = ?', [line.product_id]);
+            await db.run("UPDATE stock_adjustment_lines SET cost_price = CAST(? AS DOUBLE PRECISION) WHERE (((CASE ((((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (cost_price = 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [need(line__product, "stock_adjustments", "line.product").cost_price, need(line, "stock_adjustments", "line").id]);
+          }
+          if (((newRow.status === "posted") && (oldRow.status !== "posted"))) {
+            const line__product = line.product_id == null ? null : await db.get('SELECT * FROM products WHERE id = ?', [line.product_id]);
+            await db.run("INSERT INTO stock_ledger (doc_no, doc_type, entry_date, in_qty, line_id, memo, out_qty, product_id, rate, company_id) VALUES (CAST(? AS TEXT), 'adjustment', CAST(? AS TEXT), CAST(? AS INTEGER), CAST(? AS INTEGER), (COALESCE(CAST(CAST(? AS TEXT) AS TEXT), '') || COALESCE(CAST(COALESCE((COALESCE(CAST(' - ' AS TEXT), '') || COALESCE(CAST(CAST(? AS TEXT) AS TEXT), '')), '') AS TEXT), '')), CAST(? AS INTEGER), CAST(? AS INTEGER), (CASE WHEN (((CASE (CAST(? AS DOUBLE PRECISION) > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN CAST(? AS DOUBLE PRECISION) ELSE CAST(? AS DOUBLE PRECISION) END), ?)", [newRow.adjustment_no, newRow.adjustment_date, need(line, "stock_adjustments", "line").in_units, need(line, "stock_adjustments", "line").id, newRow.reason, need(line, "stock_adjustments", "line").line_reason, need(line, "stock_adjustments", "line").out_units, need(line, "stock_adjustments", "line").product_id, need(line, "stock_adjustments", "line").cost_price, need(line, "stock_adjustments", "line").cost_price, need(line__product, "stock_adjustments", "line.product").cost_price, newRow.company_id]);
+          }
+          if ((((newRow.status === "cancelled") && (oldRow.status === "posted")) && (need(line, "stock_adjustments", "line").direction === "increase"))) {
+            const line__product = line.product_id == null ? null : await db.get("SELECT id, active, barcode, code, cost_price, generic_name, min_stock, name, narcotic, pack_size, photo, rack_no, retail_price, strength, trade_price, units_per_carton, company_id, category_id, dosage_form_id, supplier_id, created_at, updated_at, (CASE ((COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) <= products.min_stock) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END) AS is_low, (CASE WHEN (((CASE (products.trade_price > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN ROUND(CAST((CAST(((products.trade_price - products.cost_price) * 100) AS DOUBLE PRECISION) / products.trade_price) AS NUMERIC), 2) ELSE 0 END) AS margin_percent, ((COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) * products.trade_price) AS retail_value, (COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) AS stock, ((COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) * products.cost_price) AS stock_value, (SELECT product_categories.name FROM product_categories WHERE product_categories.id = products.category_id) AS category_label, (SELECT dosage_forms.name FROM dosage_forms WHERE dosage_forms.id = products.dosage_form_id) AS dosage_form_label, (SELECT suppliers.name FROM suppliers WHERE suppliers.id = products.supplier_id) AS supplier_label FROM products WHERE id = ?", [line.product_id]);
+            if (!((need(line__product, "stock_adjustments", "line.product").stock >= need(line, "stock_adjustments", "line").units))) {
+              throw new Error(String((need(line__product, "stock_adjustments", "line.product").name) ?? '') + ": only " + String((need(line__product, "stock_adjustments", "line.product").stock) ?? '') + " left in stock and this adjustment added " + String((need(line, "stock_adjustments", "line").units) ?? '') + " - the rest has gone out again");
+            }
+          }
+          if (((newRow.status === "cancelled") && (oldRow.status === "posted"))) {
+            await db.run("DELETE FROM stock_ledger WHERE (((CASE ((((CASE (doc_type = 'adjustment') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (line_id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [need(line, "stock_adjustments", "line").id]);
+          }
+        }
+        // What the lines hold changed; `new` is read again for the steps
+        // and postings below.
+        newRow = await db.get(`${SELECT_SQL} WHERE id = ?`, [newRow.id]);
+      }
+      if (((newRow.status === "cancelled") && (oldRow.status === "posted"))) await postEntry({
+        memo: ["Reversal of stock adjustment ", newRow.adjustment_no].join(''),
+        sourceTable: "stock_adjustments",
+        sourceId: newRow.id,
+        user: postUser,
+        // The books this posting belongs to are the books of the company
+        // the write happened in. A sale in the milk company posts to the
+        // milk company's ledger; nothing about the rule that raised it
+        // needs to know that.
+        company: postCompany,
+        // One side per line, exactly as the schema wrote it. The
+        // amounts are compiled expressions, not an evaluator reading
+        // strings - and post() refuses the whole entry if they do not
+        // balance, which rolls back the write that triggered it.
+        lines: [
+          { account: "1300", debit: oldRow.value_out },
+          { account: "5200", credit: oldRow.value_out },
+          { account: "5200", debit: oldRow.value_in },
+          { account: "1300", credit: oldRow.value_in },
+        ],
+      });
       if (((newRow.status === "posted") && (oldRow.status !== "posted"))) await postEntry({
         memo: ["Stock adjustment ", newRow.adjustment_no, " - ", newRow.reason].join(''),
         sourceTable: "stock_adjustments",
@@ -817,7 +836,7 @@ router.delete('/:id', async (req, res) => {
   if (level === 'false') return res.status(403).json({ error: 'forbidden' });
   {
     const state = await lockedState(req.params.id);
-    if (state) return res.status(409).json({ error: `this stock adjustment is ${state.replace(/_/g, ' ')}; it can no longer be deleted` });
+    if (state && !DELETABLE.includes(state)) return res.status(409).json({ error: `this stock adjustment is ${state.replace(/_/g, ' ')}; it can no longer be deleted` });
   }
   const postUser = req.user;
   const postCompany = req.company ? req.company.id : null;
@@ -867,6 +886,12 @@ const TRANSITIONS = [
     to: "cancelled",
     label: "Cancel",
   },
+  {
+    from: "posted",
+    to: "cancelled",
+    label: "Cancel and reverse",
+    roles: ["admin", "manager"],
+  },
 ];
 
 // POST /stock_adjustments/:id/transition   { "to": "<state>" }
@@ -914,6 +939,10 @@ router.post('/:id/transition', async (req, res) => {
         : `"${from}" is a final state`,
     });
   }
+
+  if (move.roles && !move.roles.includes(req.user.role)) {
+    return res.status(403).json({ error: `your role cannot move this stock adjustment to "${to}"` });
+  }
   const values = {};
   const setSql = ['status = ?', ...Object.keys(values).map((k) => `${k} = ?`)].join(', ');
   const setParams = [to, ...Object.values(values)];
@@ -936,7 +965,7 @@ router.post('/:id/transition', async (req, res) => {
     // that only exists as an aggregate - is written from exactly here,
     // and a SELECT * would hand it an undefined total that `?? 0`
     // quietly turns into zero.
-    const oldRow = await db.get(`SELECT * FROM stock_adjustments WHERE id = ?`, [req.params.id]);
+    const oldRow = await db.get(`${SELECT_SQL} WHERE id = ?`, [req.params.id]);
     let newRow = { ...oldRow, ...values, status: to };
     const txn = async () => {
     return db.tx(async () => {
@@ -945,6 +974,60 @@ router.post('/:id/transition', async (req, res) => {
       // re-read with its full SELECT now that the state has changed.
       // Inside the transaction: what they see is what will be committed.
       newRow = await db.get(`${SELECT_SQL} WHERE id = ?`, [req.params.id]);
+      // `each:` - once per line of the document, every step for one line
+      // before the next line, so the second line of a product sees what
+      // the first one did.
+      {
+        for (const line of await selectLines(newRow.id)) {
+          if ((((newRow.status === "posted") && (oldRow.status !== "posted")) && (need(line, "stock_adjustments", "line").direction === "decrease"))) {
+            const line__product = line.product_id == null ? null : await db.get("SELECT id, active, barcode, code, cost_price, generic_name, min_stock, name, narcotic, pack_size, photo, rack_no, retail_price, strength, trade_price, units_per_carton, company_id, category_id, dosage_form_id, supplier_id, created_at, updated_at, (CASE ((COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) <= products.min_stock) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END) AS is_low, (CASE WHEN (((CASE (products.trade_price > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN ROUND(CAST((CAST(((products.trade_price - products.cost_price) * 100) AS DOUBLE PRECISION) / products.trade_price) AS NUMERIC), 2) ELSE 0 END) AS margin_percent, ((COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) * products.trade_price) AS retail_value, (COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) AS stock, ((COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) * products.cost_price) AS stock_value, (SELECT product_categories.name FROM product_categories WHERE product_categories.id = products.category_id) AS category_label, (SELECT dosage_forms.name FROM dosage_forms WHERE dosage_forms.id = products.dosage_form_id) AS dosage_form_label, (SELECT suppliers.name FROM suppliers WHERE suppliers.id = products.supplier_id) AS supplier_label FROM products WHERE id = ?", [line.product_id]);
+            if (!((need(line__product, "stock_adjustments", "line.product").stock >= need(line, "stock_adjustments", "line").units))) {
+              throw new Error(String((need(line__product, "stock_adjustments", "line.product").name) ?? '') + ": only " + String((need(line__product, "stock_adjustments", "line.product").stock) ?? '') + " in stock, this adjustment takes out " + String((need(line, "stock_adjustments", "line").units) ?? ''));
+            }
+          }
+          if (((newRow.status === "posted") && (oldRow.status !== "posted"))) {
+            const line__product = line.product_id == null ? null : await db.get('SELECT * FROM products WHERE id = ?', [line.product_id]);
+            await db.run("UPDATE stock_adjustment_lines SET cost_price = CAST(? AS DOUBLE PRECISION) WHERE (((CASE ((((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (cost_price = 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [need(line__product, "stock_adjustments", "line.product").cost_price, need(line, "stock_adjustments", "line").id]);
+          }
+          if (((newRow.status === "posted") && (oldRow.status !== "posted"))) {
+            const line__product = line.product_id == null ? null : await db.get('SELECT * FROM products WHERE id = ?', [line.product_id]);
+            await db.run("INSERT INTO stock_ledger (doc_no, doc_type, entry_date, in_qty, line_id, memo, out_qty, product_id, rate, company_id) VALUES (CAST(? AS TEXT), 'adjustment', CAST(? AS TEXT), CAST(? AS INTEGER), CAST(? AS INTEGER), (COALESCE(CAST(CAST(? AS TEXT) AS TEXT), '') || COALESCE(CAST(COALESCE((COALESCE(CAST(' - ' AS TEXT), '') || COALESCE(CAST(CAST(? AS TEXT) AS TEXT), '')), '') AS TEXT), '')), CAST(? AS INTEGER), CAST(? AS INTEGER), (CASE WHEN (((CASE (CAST(? AS DOUBLE PRECISION) > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN CAST(? AS DOUBLE PRECISION) ELSE CAST(? AS DOUBLE PRECISION) END), ?)", [newRow.adjustment_no, newRow.adjustment_date, need(line, "stock_adjustments", "line").in_units, need(line, "stock_adjustments", "line").id, newRow.reason, need(line, "stock_adjustments", "line").line_reason, need(line, "stock_adjustments", "line").out_units, need(line, "stock_adjustments", "line").product_id, need(line, "stock_adjustments", "line").cost_price, need(line, "stock_adjustments", "line").cost_price, need(line__product, "stock_adjustments", "line.product").cost_price, newRow.company_id]);
+          }
+          if ((((newRow.status === "cancelled") && (oldRow.status === "posted")) && (need(line, "stock_adjustments", "line").direction === "increase"))) {
+            const line__product = line.product_id == null ? null : await db.get("SELECT id, active, barcode, code, cost_price, generic_name, min_stock, name, narcotic, pack_size, photo, rack_no, retail_price, strength, trade_price, units_per_carton, company_id, category_id, dosage_form_id, supplier_id, created_at, updated_at, (CASE ((COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) <= products.min_stock) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END) AS is_low, (CASE WHEN (((CASE (products.trade_price > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN ROUND(CAST((CAST(((products.trade_price - products.cost_price) * 100) AS DOUBLE PRECISION) / products.trade_price) AS NUMERIC), 2) ELSE 0 END) AS margin_percent, ((COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) * products.trade_price) AS retail_value, (COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) AS stock, ((COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) * products.cost_price) AS stock_value, (SELECT product_categories.name FROM product_categories WHERE product_categories.id = products.category_id) AS category_label, (SELECT dosage_forms.name FROM dosage_forms WHERE dosage_forms.id = products.dosage_form_id) AS dosage_form_label, (SELECT suppliers.name FROM suppliers WHERE suppliers.id = products.supplier_id) AS supplier_label FROM products WHERE id = ?", [line.product_id]);
+            if (!((need(line__product, "stock_adjustments", "line.product").stock >= need(line, "stock_adjustments", "line").units))) {
+              throw new Error(String((need(line__product, "stock_adjustments", "line.product").name) ?? '') + ": only " + String((need(line__product, "stock_adjustments", "line.product").stock) ?? '') + " left in stock and this adjustment added " + String((need(line, "stock_adjustments", "line").units) ?? '') + " - the rest has gone out again");
+            }
+          }
+          if (((newRow.status === "cancelled") && (oldRow.status === "posted"))) {
+            await db.run("DELETE FROM stock_ledger WHERE (((CASE ((((CASE (doc_type = 'adjustment') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (line_id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [need(line, "stock_adjustments", "line").id]);
+          }
+        }
+        // What the lines hold changed; `new` is read again for the steps
+        // and postings below.
+        newRow = await db.get(`${SELECT_SQL} WHERE id = ?`, [newRow.id]);
+      }
+      if (((newRow.status === "cancelled") && (oldRow.status === "posted"))) await postEntry({
+        memo: ["Reversal of stock adjustment ", newRow.adjustment_no].join(''),
+        sourceTable: "stock_adjustments",
+        sourceId: newRow.id,
+        user: postUser,
+        // The books this posting belongs to are the books of the company
+        // the write happened in. A sale in the milk company posts to the
+        // milk company's ledger; nothing about the rule that raised it
+        // needs to know that.
+        company: postCompany,
+        // One side per line, exactly as the schema wrote it. The
+        // amounts are compiled expressions, not an evaluator reading
+        // strings - and post() refuses the whole entry if they do not
+        // balance, which rolls back the write that triggered it.
+        lines: [
+          { account: "1300", debit: oldRow.value_out },
+          { account: "5200", credit: oldRow.value_out },
+          { account: "5200", debit: oldRow.value_in },
+          { account: "1300", credit: oldRow.value_in },
+        ],
+      });
       if (((newRow.status === "posted") && (oldRow.status !== "posted"))) await postEntry({
         memo: ["Stock adjustment ", newRow.adjustment_no, " - ", newRow.reason].join(''),
         sourceTable: "stock_adjustments",
@@ -1066,7 +1149,7 @@ router.post('/restore', async (req, res) => {
   res.json({ restored: await txn(), requested: ids.length });
 });
 
-const stockAdjustmentLinesColumns = ["id", "cost_price", "direction", "line_reason", "units", "company_id", "batch_id", "product_id", "stock_adjustment_id", "created_at", "updated_at", "(CASE WHEN (((CASE (stock_adjustment_lines.direction = 'increase') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN stock_adjustment_lines.units ELSE 0 END) AS in_units", "(CASE WHEN (((CASE (stock_adjustment_lines.direction = 'increase') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN (stock_adjustment_lines.units * stock_adjustment_lines.cost_price) ELSE (-(stock_adjustment_lines.units * stock_adjustment_lines.cost_price)) END) AS line_value", "(CASE WHEN (((CASE (stock_adjustment_lines.direction = 'decrease') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN stock_adjustment_lines.units ELSE 0 END) AS out_units", "(CASE WHEN (((CASE (stock_adjustment_lines.direction = 'increase') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN (stock_adjustment_lines.units * stock_adjustment_lines.cost_price) ELSE 0 END) AS value_in", "(CASE WHEN (((CASE (stock_adjustment_lines.direction = 'decrease') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN (stock_adjustment_lines.units * stock_adjustment_lines.cost_price) ELSE 0 END) AS value_out", "(SELECT (COALESCE(batches.batch_no, '—')) FROM batches WHERE batches.id = stock_adjustment_lines.batch_id) AS batch_label", "(SELECT products.name FROM products WHERE products.id = stock_adjustment_lines.product_id) AS product_label", "(SELECT stock_adjustments.adjustment_no FROM stock_adjustments WHERE stock_adjustments.id = stock_adjustment_lines.stock_adjustment_id) AS stock_adjustment_label"];
+const stockAdjustmentLinesColumns = ["id", "cost_price", "direction", "line_reason", "units", "company_id", "product_id", "stock_adjustment_id", "created_at", "updated_at", "(CASE WHEN (((CASE (stock_adjustment_lines.direction = 'increase') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN stock_adjustment_lines.units ELSE 0 END) AS in_units", "(CASE WHEN (((CASE (stock_adjustment_lines.direction = 'increase') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN (stock_adjustment_lines.units * stock_adjustment_lines.cost_price) ELSE (-(stock_adjustment_lines.units * stock_adjustment_lines.cost_price)) END) AS line_value", "(CASE WHEN (((CASE (stock_adjustment_lines.direction = 'decrease') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN stock_adjustment_lines.units ELSE 0 END) AS out_units", "(CASE WHEN (((CASE (stock_adjustment_lines.direction = 'increase') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN (stock_adjustment_lines.units * stock_adjustment_lines.cost_price) ELSE 0 END) AS value_in", "(CASE WHEN (((CASE (stock_adjustment_lines.direction = 'decrease') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN (stock_adjustment_lines.units * stock_adjustment_lines.cost_price) ELSE 0 END) AS value_out", "(SELECT products.name FROM products WHERE products.id = stock_adjustment_lines.product_id) AS product_label", "(SELECT stock_adjustments.adjustment_no FROM stock_adjustments WHERE stock_adjustments.id = stock_adjustment_lines.stock_adjustment_id) AS stock_adjustment_label"];
 
 // A document's lines are never paginated: you always need all of them.
 router.get('/:id/stock_adjustment_lines', async (req, res) => {

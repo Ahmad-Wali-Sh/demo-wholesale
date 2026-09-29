@@ -24,8 +24,8 @@ const { levelFor } = require('../permissions.js');
 
 const router = express.Router();
 
-const SELECT_COLUMNS = ["id", "doc_no", "doc_type", "entry_date", "in_qty", "memo", "out_qty", "rate", "company_id", "batch_id", "product_id", "created_at", "updated_at", "(stock_ledger.in_qty - stock_ledger.out_qty) AS movement", "((stock_ledger.in_qty - stock_ledger.out_qty) * stock_ledger.rate) AS value", "(SELECT (COALESCE(batches.batch_no, '—')) FROM batches WHERE batches.id = stock_ledger.batch_id) AS batch_label", "(SELECT products.name FROM products WHERE products.id = stock_ledger.product_id) AS product_label"];
-const WRITABLE_COLUMNS = ["doc_no", "doc_type", "entry_date", "in_qty", "memo", "out_qty", "rate", "batch_id", "product_id"];
+const SELECT_COLUMNS = ["id", "doc_no", "doc_type", "entry_date", "in_qty", "line_id", "memo", "out_qty", "rate", "company_id", "product_id", "created_at", "updated_at", "(stock_ledger.in_qty - stock_ledger.out_qty) AS movement", "((stock_ledger.in_qty - stock_ledger.out_qty) * stock_ledger.rate) AS value", "(SELECT products.name FROM products WHERE products.id = stock_ledger.product_id) AS product_label"];
+const WRITABLE_COLUMNS = ["doc_no", "doc_type", "entry_date", "in_qty", "line_id", "memo", "out_qty", "rate", "product_id"];
 
 // Optional text an untouched input sent as "" is stored as NULL: "" is a
 // value, and two records without a phone would otherwise collide on a
@@ -45,8 +45,8 @@ const COMPANY_COLUMNS = ["company_id"];
 // Every name a row in the list response can be keyed by: real columns,
 // computed aliases, and joined <relation>_label columns alike. This is
 // the only set ?sort= is allowed to name.
-const SORTABLE_KEYS = new Set(["id", "doc_no", "doc_type", "entry_date", "in_qty", "memo", "out_qty", "rate", "company_id", "batch_id", "product_id", "created_at", "updated_at", "movement", "value", "batch_label", "product_label"]);
-const SEARCH_COLUMNS = ["doc_no", "memo", "product_label", "batch_label"];
+const SORTABLE_KEYS = new Set(["id", "doc_no", "doc_type", "entry_date", "in_qty", "line_id", "memo", "out_qty", "rate", "company_id", "product_id", "created_at", "updated_at", "movement", "value", "product_label"]);
+const SEARCH_COLUMNS = ["doc_no", "memo", "product_label"];
 const DEFAULT_SORT = "entry_date";
 const DEFAULT_DIR = "asc";
 
@@ -54,7 +54,7 @@ const DEFAULT_DIR = "asc";
 // rather than a no-op, so a typo'd filter never silently returns
 // unfiltered data. A table that declares no filters accepts no ?f[...]
 // at all - the empty set is a rule, not an absence of one.
-const FILTER_FIELDS = new Set(["product", "batch", "doc_type", "entry_date", "doc_no"]);
+const FILTER_FIELDS = new Set(["product", "doc_type", "entry_date", "doc_no"]);
 const { writingCompany } = require('../companies.js');
 
 // Every read of this table is inside one company, and every write lands
@@ -79,13 +79,6 @@ const SELECT_SQL = `SELECT ${SELECT_COLUMNS.join(', ')} FROM stock_ledger`;
 // valid rows and one wrong document.
 async function crossCompany(body, companyId) {
   if (companyId === null) return null;
-  if (body.batch_id !== undefined && body.batch_id !== null) {
-    const row = await db.get('SELECT company_id FROM batches WHERE id = ?', [body.batch_id]);
-    if (!row) return 'that Batch no longer exists';
-    if (row.company_id !== companyId) {
-      return 'that Batch belongs to another company and cannot be used here';
-    }
-  }
   if (body.product_id !== undefined && body.product_id !== null) {
     const row = await db.get('SELECT company_id FROM products WHERE id = ?', [body.product_id]);
     if (!row) return 'that Product no longer exists';
@@ -150,10 +143,6 @@ function buildListQuery(req, level, opts = {}) {
     if (present(f['product'])) {
       where.push('product_id = ?');
       whereParams.push(numberValue(f['product'], 'product'));
-    }
-    if (present(f['batch'])) {
-      where.push('batch_id = ?');
-      whereParams.push(numberValue(f['batch'], 'batch'));
     }
     if (present(f['doc_type'])) {
       where.push('doc_type = ?');
@@ -255,7 +244,6 @@ router.get('/', async (req, res) => {
 const EXPORT_COLUMNS = [
   { key: "entry_date", label: "Entry Date", kind: "date" },
   { key: "product_label", label: "Product", kind: "string" },
-  { key: "batch_label", label: "Batch", kind: "string" },
   { key: "doc_type", label: "Doc Type", kind: "enum" },
   { key: "doc_no", label: "Doc No", kind: "string" },
   { key: "in_qty", label: "In Qty", kind: "int" },

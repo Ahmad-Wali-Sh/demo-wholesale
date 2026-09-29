@@ -38,7 +38,7 @@ import LookupSelect from '../../components/LookupSelect.jsx';
 import DateTimeField from '../../components/DateTimeField.jsx';
 import { useMediaQuery } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
-import { IconAdjustments, IconAlertTriangle, IconArrowBackUp, IconCheck, IconChevronDown, IconChevronUp, IconCircleX, IconDeviceFloppy, IconPlus, IconPrinter, IconTrash, IconX } from '@tabler/icons-react';
+import { IconAdjustments, IconAlertTriangle, IconArrowBackUp, IconCheck, IconChevronDown, IconChevronUp, IconCircleX, IconDeviceFloppy, IconPlus, IconPrinter, IconReceiptRefund, IconTrash, IconX } from '@tabler/icons-react';
 import { apiDelete, apiGet, apiPost, apiPut } from '../../api/client.js';
 import { formatDecimal, formatValue } from '../../format.js';
 import { useT } from '../../i18n.jsx';
@@ -67,7 +67,7 @@ const EMPTY_HEADER = {
 
 // How many editable cells a row has. The LAST one is the only cell that
 // starts a new line - see handleLineKeyDown.
-const LINE_FIELD_COUNT = 6;
+const LINE_FIELD_COUNT = 5;
 
 // "Print after": the sheets a reader chose to print, together, when a
 // Stock Adjustment is done - moved into "posted".
@@ -78,21 +78,21 @@ const PRINT_SHEETS = [
 ];
 // Each cell's line key, and whether the line cannot be saved without it:
 // Tab and Enter do not leave such a cell empty on a line being filled in.
-const LINE_KEYS = ["product_id", "batch_id", "direction", "units", "cost_price", "line_reason"];
-const LINE_REQUIRED = [true, false, true, true, false, false];
+const LINE_KEYS = ["product_id", "direction", "units", "cost_price", "line_reason"];
+const LINE_REQUIRED = [true, true, true, false, false];
 const isBlankValue = (v) => v === null || v === undefined || v === '';
 
 // Two lines are the same line when all of these agree - the item, and
 // whatever else tells two of it apart (a batch, in or out). The same
 // thing twice is one line with more of it.
-const MERGE_BY = ["product_id", "batch_id", "direction"];
+const MERGE_BY = ["product_id", "direction"];
 // A line is not an item until these are chosen.
-const MERGE_ITEM = ["product_id", "batch_id"];
+const MERGE_ITEM = ["product_id"];
 // Picking one of these merges at once; a typed key merges on Save.
-const MERGE_TRIGGER = ["product_id", "batch_id", "direction"];
+const MERGE_TRIGGER = ["product_id", "direction"];
 // The quantities that add up. A repeat pick with none typed adds one to the first.
 const MERGE_ADD = ["units"];
-const MERGE_ADD_CELL = 3;
+const MERGE_ADD_CELL = 2;
 
 const isItem = (line) => MERGE_ITEM.every((k) => line[k] !== undefined && line[k] !== null && line[k] !== '');
 const mergeKey = (line) => MERGE_BY.map((k) => String(line[k] ?? '')).join('\u0001');
@@ -144,6 +144,16 @@ const TRANSITIONS = [
     confirm: true,
     Icon: IconCircleX,
   },
+  {
+    from: "posted",
+    to: "cancelled",
+    labelKey: "transition.stock_adjustments.posted.cancelled",
+    label: "Cancel and reverse",
+    color: "red",
+    confirm: true,
+    roles: ["admin", "manager"],
+    Icon: IconReceiptRefund,
+  },
 ];
 
 // The road a Stock Adjustment normally travels, drawn above it with the
@@ -158,6 +168,8 @@ const SAVE_AND = TRANSITIONS.find((tr) => tr.from === INITIAL_STATE && tr.to ===
 // edited or deleted. The API refuses the edit too; this only stops the
 // page from offering one.
 const LOCKED = ["posted", "cancelled"];
+// Locked states whose records may still be deleted (never edited).
+const DELETABLE = ["cancelled"];
 
 
 // A key that is stable across re-orders, which the array index is not.
@@ -178,7 +190,6 @@ function emptyLine() {
     id: null,
     _key: nextLineKey(),
     product_id: null,
-    batch_id: null,
     direction: "decrease",
     units: '',
     cost_price: 0,
@@ -194,7 +205,6 @@ function emptyLine() {
 // the deliberate one, and re-picking the product must not discard it.
 const AUTO_FILL = {
   product_id: [["cost_price", "cost_price"]],
-  batch_id: [["cost_price", "cost_price"]],
 };
 
 
@@ -356,47 +366,10 @@ function StockAdjustmentsDocumentInner({ record, isNew, id, navigate, queryClien
   }, []);
 
 
-  // Pre-selecting a line's record: first-expiry-first-out and its
-  // cousins.
-  //
-  // It is a DEFAULT and never a constraint. It fills a cell that is
-  // empty and leaves alone one somebody chose, because a rule that could
-  // not be overridden is a guard and belongs in actions:.
-  //
-  // It resolves through the target's ORDINARY list route, with that
-  // table's own declared filter and its own whitelisted sort key - so it
-  // can only ever pick a row the operator could have picked, and it
-  // needed no endpoint of its own.
-  const resolveLineDefaults = useCallback((index, patch) => {
-    if (patch['product_id'] !== undefined && patch['product_id'] !== null && patch['product_id'] !== '') {
-      apiGet(
-        `/batches?f[product]=${patch['product_id']}&sort=expiry_date&dir=asc&per_page=1`
-      )
-        .then((found) => {
-          const rows = found?.data ?? [];
-          const hit = rows[0] ?? null;
-          if (!hit) return;
-          setLines((current) =>
-            current.map((line, i) => {
-              if (i !== index) return line;
-              const chosen = line['batch_id'];
-              if (chosen !== null && chosen !== undefined && chosen !== '') return line;
-              return { ...line, ['batch_id']: hit.id };
-            })
-          );
-        })
-        .catch(() => {
-          // A default that cannot be resolved is an empty cell, not a
-          // document that refuses to be entered.
-        });
-    }
-  }, []);
-
   const setLine = useCallback((index, patch) => {
     setCellError((c) => (c && c.index === index && LINE_KEYS[c.field] in patch ? null : c));
     setLines((current) => current.map((line, i) => (i === index ? { ...line, ...patch } : line)));
-    resolveLineDefaults(index, patch);
-  }, [resolveLineDefaults]);
+  }, []);
 
   const removeLine = useCallback((index) => {
     setLines((current) => current.filter((_, i) => i !== index));
@@ -878,12 +851,11 @@ function StockAdjustmentsDocumentInner({ record, isNew, id, navigate, queryClien
             column (what the line IS - the product) takes the rest, never
             less than its minimum: below the sum the grid scrolls sideways
             instead of squeezing the name away, with the item pinned. */}
-        <Table.ScrollContainer minWidth={phone ? 0 : 974} maxHeight={phone ? undefined : 'min(58vh, 620px)'} type="native">
+        <Table.ScrollContainer minWidth={phone ? 0 : 774} maxHeight={phone ? undefined : 'min(58vh, 620px)'} type="native">
           <Table {...styleTokens.table} layout={phone ? undefined : 'fixed'} stickyHeader className="line-grid stack-table" onFocus={(e) => keepCellInView(e.target)}>
             <Table.Thead>
               <Table.Tr>
                 <Table.Th data-pin title={t("stock_adjustment_lines.product", "Product")}>{t("stock_adjustment_lines.product.short", t("stock_adjustment_lines.product", "Product"))}<span className="req-mark" aria-hidden="true">*</span></Table.Th>
-                <Table.Th w={200} title={t("stock_adjustment_lines.batch", "Batch")}>{t("stock_adjustment_lines.batch.short", t("stock_adjustment_lines.batch", "Batch"))}</Table.Th>
                 <Table.Th w={140} title={t("stock_adjustment_lines.direction", "Direction")}>{t("stock_adjustment_lines.direction.short", t("stock_adjustment_lines.direction", "Direction"))}<span className="req-mark" aria-hidden="true">*</span></Table.Th>
                 <Table.Th w={80} ta="end" title={t("stock_adjustment_lines.units", "Units")}>{t("stock_adjustment_lines.units.short", t("stock_adjustment_lines.units", "Units"))}<span className="req-mark" aria-hidden="true">*</span></Table.Th>
                 <Table.Th w={100} ta="end" title={t("stock_adjustment_lines.cost_price", "Cost Price")}>{t("stock_adjustment_lines.cost_price.short", t("stock_adjustment_lines.cost_price", "Cost Price"))}</Table.Th>
@@ -1089,7 +1061,7 @@ function StockAdjustmentsDocumentInner({ record, isNew, id, navigate, queryClien
             </Menu>
           </Group>
 
-          {!isNew && canDelete && (!locked) && (
+          {!isNew && canDelete && (!locked || DELETABLE.includes(String(header.status))) && (
             <Button
                 size={phone ? 'sm' : undefined}
               color="red"
@@ -1156,23 +1128,30 @@ const LineRow = memo(function LineRow({ line, index, setLine, removeLine, onKeyD
           </Text>
         )}
       </Table.Td>
-      <Table.Td data-cell={1} data-wide data-label={t("stock_adjustment_lines.batch", "Batch")}>
-        <RelationSelect
-          table="batches"
-          labelKey="lot"
-          value={line.batch_id}
-          onChange={(v, row) => setLine(index, applyAutoFill(line, "batch_id", v, row))}
-          onKeyDown={(e) => onKeyDown(e, index, 1)}
-          compact
-        />
-      </Table.Td>
-      <Table.Td data-cell={2} data-invalid={need(2) || undefined} data-label={t("stock_adjustment_lines.direction", "Direction")}>
+      <Table.Td data-cell={1} data-invalid={need(1) || undefined} data-label={t("stock_adjustment_lines.direction", "Direction")}>
         <Select
           data={[{ value: "increase", label: t("stock_adjustment_lines.direction.increase", "increase") }, { value: "decrease", label: t("stock_adjustment_lines.direction.decrease", "decrease") }]}
           value={line.direction || null}
           onChange={(v) => setLine(index, { direction: v ?? '' })}
+          onKeyDown={(e) => onKeyDown(e, index, 1)}
+          size="xs"
+        />
+        {need(1) && (
+          <Text size="xs" c="red" className="cell-hint">
+            {t('ui.cell_required', 'Fill this in first')}
+          </Text>
+        )}
+      </Table.Td>
+      <Table.Td data-cell={2} data-invalid={need(2) || undefined} data-label={t("stock_adjustment_lines.units", "Units")}>
+        <NumberInput
+          allowDecimal={false}
+          min={ 1 }
+          value={line.units}
+          onChange={(v) => setLine(index, { units: v })}
           onKeyDown={(e) => onKeyDown(e, index, 2)}
           size="xs"
+          ta="end"
+          hideControls
         />
         {need(2) && (
           <Text size="xs" c="red" className="cell-hint">
@@ -1180,41 +1159,24 @@ const LineRow = memo(function LineRow({ line, index, setLine, removeLine, onKeyD
           </Text>
         )}
       </Table.Td>
-      <Table.Td data-cell={3} data-invalid={need(3) || undefined} data-label={t("stock_adjustment_lines.units", "Units")}>
-        <NumberInput
-          allowDecimal={false}
-          min={ 1 }
-          value={line.units}
-          onChange={(v) => setLine(index, { units: v })}
-          onKeyDown={(e) => onKeyDown(e, index, 3)}
-          size="xs"
-          ta="end"
-          hideControls
-        />
-        {need(3) && (
-          <Text size="xs" c="red" className="cell-hint">
-            {t('ui.cell_required', 'Fill this in first')}
-          </Text>
-        )}
-      </Table.Td>
-      <Table.Td data-cell={4} data-label={t("stock_adjustment_lines.cost_price", "Cost Price")}>
+      <Table.Td data-cell={3} data-label={t("stock_adjustment_lines.cost_price", "Cost Price")}>
         <NumberInput
           decimalScale={2}
           fixedDecimalScale
           min={ 0 }
           value={line.cost_price}
           onChange={(v) => setLine(index, { cost_price: v })}
-          onKeyDown={(e) => onKeyDown(e, index, 4)}
+          onKeyDown={(e) => onKeyDown(e, index, 3)}
           size="xs"
           ta="end"
           hideControls
         />
       </Table.Td>
-      <Table.Td data-cell={5} data-label={t("stock_adjustment_lines.line_reason", "Line Reason")}>
+      <Table.Td data-cell={4} data-label={t("stock_adjustment_lines.line_reason", "Line Reason")}>
         <TextInput
           value={line.line_reason ?? ''}
           onChange={(e) => setLine(index, { line_reason: e.currentTarget.value })}
-          onKeyDown={(e) => onKeyDown(e, index, 5)}
+          onKeyDown={(e) => onKeyDown(e, index, 4)}
           size="xs"
         />
       </Table.Td>
@@ -1231,7 +1193,7 @@ const LineRow = memo(function LineRow({ line, index, setLine, removeLine, onKeyD
     </Table.Tr>
     {dupOf >= 0 && (
       <Table.Tr className="dup-note">
-        <Table.Td colSpan={ 7 }>
+        <Table.Td colSpan={ 6 }>
           <Group gap="xs" wrap="nowrap">
             <IconAlertTriangle size={14} color="var(--mantine-color-yellow-7)" />
             <Text size="xs">{t('ui.line_duplicate', 'Already on line {n}', { n: dupOf + 1 })}</Text>

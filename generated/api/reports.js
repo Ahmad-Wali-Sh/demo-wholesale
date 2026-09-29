@@ -54,7 +54,7 @@ const REPORTS = {
     // Compiled from params:. A ?f[...] key outside this set is a 400
     // rather than a no-op, exactly as it is on a list - a typo'd
     // parameter must never quietly widen a report.
-    paramFields: new Set(["stock_adjustment.adjustment_date", "stock_adjustment.reason", "product", "batch", "direction"]),
+    paramFields: new Set(["stock_adjustment.adjustment_date", "stock_adjustment.reason", "product", "direction"]),
     // What the report page draws its filter bar from. The same
     // descriptors a list page compiles, so it is the same component.
     params: [
@@ -78,14 +78,6 @@ const REPORTS = {
         type: "select",
         optionsTable: "products",
         optionsLabelKey: "name",
-      },
-      {
-        field: "batch",
-        labelKey: "stock_adjustment_lines.batch",
-        label: "Batch",
-        type: "select",
-        optionsTable: "batches",
-        optionsLabelKey: "lot",
       },
       {
         field: "direction",
@@ -115,10 +107,6 @@ const REPORTS = {
       if (present(f["product"])) {
         clauses.push('product_id = ?');
         values.push(numberValue(f["product"], "product"));
-      }
-      if (present(f["batch"])) {
-        clauses.push('batch_id = ?');
-        values.push(numberValue(f["batch"], "batch"));
       }
       if (present(f["direction"])) {
         clauses.push('direction = ?');
@@ -400,21 +388,19 @@ const REPORTS = {
   available_stock_report: {
     name: "available_stock_report",
     title: "Available Stock Report",
-    table: "batches",
+    table: "products",
     bucket: "none",
     groupLabel: "Product",
     metrics: [
       { key: "quantity", label: "Quantity", kind: "decimal" },
       { key: "stock_value", label: "Stock Value", kind: "decimal" },
-      { key: "batches", label: "Batches", kind: "int" },
     ],
     sql: `
-      SELECT (SELECT products.name FROM products WHERE products.id = batches.product_id) AS bucket,
-             SUM(batches.quantity) AS quantity,
-             SUM(((batches.quantity * batches.cost_price))) AS stock_value,
-             COUNT(*) AS batches
-      FROM batches
-      WHERE ((((CASE (batches.quantity > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0))%EXTRA%
+      SELECT products.name AS bucket,
+             SUM(((COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)))) AS quantity,
+             SUM((((COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) * products.cost_price))) AS stock_value
+      FROM products
+      WHERE ((((CASE (((COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0))) > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0))%EXTRA%
       GROUP BY bucket
       
       ORDER BY stock_value DESC
@@ -430,67 +416,37 @@ const REPORTS = {
     // Compiled from params:. A ?f[...] key outside this set is a 400
     // rather than a no-op, exactly as it is on a list - a typo'd
     // parameter must never quietly widen a report.
-    paramFields: new Set(["product", "expiry_date", "received_on", "batch_no"]),
+    paramFields: new Set(["supplier", "category"]),
     // What the report page draws its filter bar from. The same
     // descriptors a list page compiles, so it is the same component.
     params: [
       {
-        field: "product",
-        labelKey: "batches.product",
-        label: "Product",
+        field: "supplier",
+        labelKey: "products.supplier",
+        label: "Supplier",
         type: "select",
-        optionsTable: "products",
+        optionsTable: "suppliers",
         optionsLabelKey: "name",
       },
       {
-        field: "expiry_date",
-        labelKey: "batches.expiry_date",
-        label: "Expiry Date",
-        type: "date_range",
-      },
-      {
-        field: "received_on",
-        labelKey: "batches.received_on",
-        label: "Received On",
-        type: "date_range",
-      },
-      {
-        field: "batch_no",
-        labelKey: "batches.batch_no",
-        label: "Batch No",
-        type: "contains",
+        field: "category",
+        labelKey: "products.category",
+        label: "Category",
+        type: "select",
+        optionsTable: "product_categories",
+        optionsLabelKey: "name",
       },
     ],
     // One literal fragment per declared param, over a column that came
     // from the schema. Nothing here is assembled from the request.
     readerWhere(f, clauses, values) {
-      if (present(f["product"])) {
-        clauses.push('product_id = ?');
-        values.push(numberValue(f["product"], "product"));
+      if (present(f["supplier"])) {
+        clauses.push('supplier_id = ?');
+        values.push(numberValue(f["supplier"], "supplier"));
       }
-      // Dates are stored as ISO text, so these are string comparisons -
-      // which is precisely why ISO is the storage format.
-      if (present(f["expiry_date"]?.from)) {
-        clauses.push('expiry_date >= ?');
-        values.push(stringValue(f["expiry_date"].from, "expiry_date" + '.from'));
-      }
-      if (present(f["expiry_date"]?.to)) {
-        clauses.push('expiry_date <= ?');
-        values.push(stringValue(f["expiry_date"].to, "expiry_date" + '.to'));
-      }
-      // Dates are stored as ISO text, so these are string comparisons -
-      // which is precisely why ISO is the storage format.
-      if (present(f["received_on"]?.from)) {
-        clauses.push('received_on >= ?');
-        values.push(stringValue(f["received_on"].from, "received_on" + '.from'));
-      }
-      if (present(f["received_on"]?.to)) {
-        clauses.push('received_on <= ?');
-        values.push(stringValue(f["received_on"].to, "received_on" + '.to'));
-      }
-      if (present(f["batch_no"]?.contains)) {
-        clauses.push("LOWER(CAST(batch_no AS TEXT)) LIKE LOWER('%' || ? || '%')");
-        values.push(stringValue(f["batch_no"].contains, "batch_no"));
+      if (present(f["category"])) {
+        clauses.push('category_id = ?');
+        values.push(numberValue(f["category"], "category"));
       }
     },
     // The partition applies whatever the role, so this is not inside
@@ -512,7 +468,7 @@ const REPORTS = {
              SUM(sale_invoice_lines.bonus_units) AS bonus_units,
              SUM(((sale_invoice_lines.bonus_units * sale_invoice_lines.trade_price))) AS bonus_value
       FROM sale_invoice_lines
-      %EXTRA%
+      WHERE ((((CASE ((((CASE ((SELECT sale_invoices.status FROM sale_invoices WHERE sale_invoices.id = sale_invoice_lines.sale_invoice_id) = 'posted') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) OR (((CASE ((SELECT sale_invoices.status FROM sale_invoices WHERE sale_invoices.id = sale_invoice_lines.sale_invoice_id) = 'delivered') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0))%EXTRA%
       GROUP BY bucket
       
       ORDER BY bonus_value DESC
@@ -524,11 +480,11 @@ const REPORTS = {
     // subquery, and that subquery has a WHERE of its own - so sniffing
     // the string says "yes" for a query whose top level has none, and
     // the spliced predicate arrives as `FROM t AND x = ?`.
-    hasWhere: false,
+    hasWhere: true,
     // Compiled from params:. A ?f[...] key outside this set is a 400
     // rather than a no-op, exactly as it is on a list - a typo'd
     // parameter must never quietly widen a report.
-    paramFields: new Set(["sale_invoice.invoice_date", "sale_invoice.customer", "sale_invoice.salesman", "product", "batch"]),
+    paramFields: new Set(["sale_invoice.invoice_date", "sale_invoice.customer", "sale_invoice.salesman", "product"]),
     // What the report page draws its filter bar from. The same
     // descriptors a list page compiles, so it is the same component.
     params: [
@@ -562,14 +518,6 @@ const REPORTS = {
         optionsTable: "products",
         optionsLabelKey: "name",
       },
-      {
-        field: "batch",
-        labelKey: "sale_invoice_lines.batch",
-        label: "Batch",
-        type: "select",
-        optionsTable: "batches",
-        optionsLabelKey: "lot",
-      },
     ],
     // One literal fragment per declared param, over a column that came
     // from the schema. Nothing here is assembled from the request.
@@ -595,10 +543,6 @@ const REPORTS = {
       if (present(f["product"])) {
         clauses.push('product_id = ?');
         values.push(numberValue(f["product"], "product"));
-      }
-      if (present(f["batch"])) {
-        clauses.push('batch_id = ?');
-        values.push(numberValue(f["batch"], "batch"));
       }
     },
     // The partition applies whatever the role, so this is not inside
@@ -1104,7 +1048,7 @@ const REPORTS = {
              SUM(sale_invoice_lines.units) AS units,
              SUM((((sale_invoice_lines.units * sale_invoice_lines.trade_price_base) * (1 - (CAST(sale_invoice_lines.discount_percent AS DOUBLE PRECISION) / 100))))) AS value
       FROM sale_invoice_lines
-      %EXTRA%
+      WHERE ((((CASE ((((CASE ((SELECT sale_invoices.status FROM sale_invoices WHERE sale_invoices.id = sale_invoice_lines.sale_invoice_id) = 'posted') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) OR (((CASE ((SELECT sale_invoices.status FROM sale_invoices WHERE sale_invoices.id = sale_invoice_lines.sale_invoice_id) = 'delivered') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0))%EXTRA%
       GROUP BY bucket
       
       ORDER BY value DESC
@@ -1116,11 +1060,11 @@ const REPORTS = {
     // subquery, and that subquery has a WHERE of its own - so sniffing
     // the string says "yes" for a query whose top level has none, and
     // the spliced predicate arrives as `FROM t AND x = ?`.
-    hasWhere: false,
+    hasWhere: true,
     // Compiled from params:. A ?f[...] key outside this set is a 400
     // rather than a no-op, exactly as it is on a list - a typo'd
     // parameter must never quietly widen a report.
-    paramFields: new Set(["sale_invoice.invoice_date", "sale_invoice.customer", "sale_invoice.salesman", "product", "batch"]),
+    paramFields: new Set(["sale_invoice.invoice_date", "sale_invoice.customer", "sale_invoice.salesman", "product"]),
     // What the report page draws its filter bar from. The same
     // descriptors a list page compiles, so it is the same component.
     params: [
@@ -1154,14 +1098,6 @@ const REPORTS = {
         optionsTable: "products",
         optionsLabelKey: "name",
       },
-      {
-        field: "batch",
-        labelKey: "sale_invoice_lines.batch",
-        label: "Batch",
-        type: "select",
-        optionsTable: "batches",
-        optionsLabelKey: "lot",
-      },
     ],
     // One literal fragment per declared param, over a column that came
     // from the schema. Nothing here is assembled from the request.
@@ -1187,10 +1123,6 @@ const REPORTS = {
       if (present(f["product"])) {
         clauses.push('product_id = ?');
         values.push(numberValue(f["product"], "product"));
-      }
-      if (present(f["batch"])) {
-        clauses.push('batch_id = ?');
-        values.push(numberValue(f["batch"], "batch"));
       }
     },
     // The partition applies whatever the role, so this is not inside
@@ -1448,7 +1380,7 @@ const REPORTS = {
              SUM((((sale_invoice_lines.units * sale_invoice_lines.trade_price_base) * (1 - (CAST(sale_invoice_lines.discount_percent AS DOUBLE PRECISION) / 100))))) AS sales_value,
              SUM(sale_invoice_lines.units) AS units
       FROM sale_invoice_lines
-      %EXTRA%
+      WHERE ((((CASE ((((CASE ((SELECT sale_invoices.status FROM sale_invoices WHERE sale_invoices.id = sale_invoice_lines.sale_invoice_id) = 'posted') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) OR (((CASE ((SELECT sale_invoices.status FROM sale_invoices WHERE sale_invoices.id = sale_invoice_lines.sale_invoice_id) = 'delivered') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0))%EXTRA%
       GROUP BY bucket
       
       ORDER BY discount DESC
@@ -1460,11 +1392,11 @@ const REPORTS = {
     // subquery, and that subquery has a WHERE of its own - so sniffing
     // the string says "yes" for a query whose top level has none, and
     // the spliced predicate arrives as `FROM t AND x = ?`.
-    hasWhere: false,
+    hasWhere: true,
     // Compiled from params:. A ?f[...] key outside this set is a 400
     // rather than a no-op, exactly as it is on a list - a typo'd
     // parameter must never quietly widen a report.
-    paramFields: new Set(["sale_invoice.invoice_date", "sale_invoice.customer", "sale_invoice.salesman", "product", "batch"]),
+    paramFields: new Set(["sale_invoice.invoice_date", "sale_invoice.customer", "sale_invoice.salesman", "product"]),
     // What the report page draws its filter bar from. The same
     // descriptors a list page compiles, so it is the same component.
     params: [
@@ -1498,14 +1430,6 @@ const REPORTS = {
         optionsTable: "products",
         optionsLabelKey: "name",
       },
-      {
-        field: "batch",
-        labelKey: "sale_invoice_lines.batch",
-        label: "Batch",
-        type: "select",
-        optionsTable: "batches",
-        optionsLabelKey: "lot",
-      },
     ],
     // One literal fragment per declared param, over a column that came
     // from the schema. Nothing here is assembled from the request.
@@ -1531,10 +1455,6 @@ const REPORTS = {
       if (present(f["product"])) {
         clauses.push('product_id = ?');
         values.push(numberValue(f["product"], "product"));
-      }
-      if (present(f["batch"])) {
-        clauses.push('batch_id = ?');
-        values.push(numberValue(f["batch"], "batch"));
       }
     },
     // The partition applies whatever the role, so this is not inside
@@ -1730,7 +1650,7 @@ const REPORTS = {
              AVG(((CASE WHEN (((CASE ((purchase_lines.units + purchase_lines.bonus_units) > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN ROUND(CAST((CAST(((purchase_lines.units * purchase_lines.cost_price_base) * (1 - (CAST(purchase_lines.discount_percent AS DOUBLE PRECISION) / 100))) AS DOUBLE PRECISION) / (purchase_lines.units + purchase_lines.bonus_units)) AS NUMERIC), 4) ELSE 0 END))) AS avg_net_cost,
              SUM(((purchase_lines.bonus_units * purchase_lines.cost_price))) AS bonus_value
       FROM purchase_lines
-      %EXTRA%
+      WHERE ((((CASE ((SELECT purchases.status FROM purchases WHERE purchases.id = purchase_lines.purchase_id) = 'posted') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0))%EXTRA%
       GROUP BY bucket
       
       ORDER BY cost_value DESC
@@ -1742,7 +1662,7 @@ const REPORTS = {
     // subquery, and that subquery has a WHERE of its own - so sniffing
     // the string says "yes" for a query whose top level has none, and
     // the spliced predicate arrives as `FROM t AND x = ?`.
-    hasWhere: false,
+    hasWhere: true,
     // Compiled from params:. A ?f[...] key outside this set is a 400
     // rather than a no-op, exactly as it is on a list - a typo'd
     // parameter must never quietly widen a report.
@@ -1834,7 +1754,7 @@ const REPORTS = {
              AVG(((CASE WHEN (((CASE ((sale_invoice_lines.units + sale_invoice_lines.bonus_units) > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN ROUND(CAST((CAST(((sale_invoice_lines.units * sale_invoice_lines.trade_price_base) * (1 - (CAST(sale_invoice_lines.discount_percent AS DOUBLE PRECISION) / 100))) AS DOUBLE PRECISION) / (sale_invoice_lines.units + sale_invoice_lines.bonus_units)) AS NUMERIC), 4) ELSE 0 END))) AS avg_net_price,
              SUM(((CAST(((sale_invoice_lines.units * sale_invoice_lines.trade_price) * sale_invoice_lines.discount_percent) AS DOUBLE PRECISION) / 100))) AS discount
       FROM sale_invoice_lines
-      %EXTRA%
+      WHERE ((((CASE ((((CASE ((SELECT sale_invoices.status FROM sale_invoices WHERE sale_invoices.id = sale_invoice_lines.sale_invoice_id) = 'posted') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) OR (((CASE ((SELECT sale_invoices.status FROM sale_invoices WHERE sale_invoices.id = sale_invoice_lines.sale_invoice_id) = 'delivered') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0))%EXTRA%
       GROUP BY bucket
       
       ORDER BY net_value DESC
@@ -1846,11 +1766,11 @@ const REPORTS = {
     // subquery, and that subquery has a WHERE of its own - so sniffing
     // the string says "yes" for a query whose top level has none, and
     // the spliced predicate arrives as `FROM t AND x = ?`.
-    hasWhere: false,
+    hasWhere: true,
     // Compiled from params:. A ?f[...] key outside this set is a 400
     // rather than a no-op, exactly as it is on a list - a typo'd
     // parameter must never quietly widen a report.
-    paramFields: new Set(["sale_invoice.invoice_date", "sale_invoice.customer", "sale_invoice.salesman", "product", "batch"]),
+    paramFields: new Set(["sale_invoice.invoice_date", "sale_invoice.customer", "sale_invoice.salesman", "product"]),
     // What the report page draws its filter bar from. The same
     // descriptors a list page compiles, so it is the same component.
     params: [
@@ -1884,14 +1804,6 @@ const REPORTS = {
         optionsTable: "products",
         optionsLabelKey: "name",
       },
-      {
-        field: "batch",
-        labelKey: "sale_invoice_lines.batch",
-        label: "Batch",
-        type: "select",
-        optionsTable: "batches",
-        optionsLabelKey: "lot",
-      },
     ],
     // One literal fragment per declared param, over a column that came
     // from the schema. Nothing here is assembled from the request.
@@ -1917,10 +1829,6 @@ const REPORTS = {
       if (present(f["product"])) {
         clauses.push('product_id = ?');
         values.push(numberValue(f["product"], "product"));
-      }
-      if (present(f["batch"])) {
-        clauses.push('batch_id = ?');
-        values.push(numberValue(f["batch"], "batch"));
       }
     },
     // The partition applies whatever the role, so this is not inside
@@ -2154,25 +2062,23 @@ const REPORTS = {
   },
   near_expiry_report: {
     name: "near_expiry_report",
-    title: "Near Expiry and Expired Stock",
-    table: "batches",
+    title: "Near Expiry Purchases",
+    table: "purchase_lines",
     bucket: "none",
     groupLabel: "Product",
     metrics: [
-      { key: "quantity", label: "Quantity", kind: "decimal" },
-      { key: "stock_value", label: "Stock Value", kind: "decimal" },
+      { key: "received_units", label: "Received Units", kind: "decimal" },
       { key: "days_left", label: "Days Left", kind: "int" },
     ],
     sql: `
-      SELECT (SELECT products.name FROM products WHERE products.id = batches.product_id) AS bucket,
-             SUM(batches.quantity) AS quantity,
-             SUM(((batches.quantity * batches.cost_price))) AS stock_value,
-             MIN((CAST(ROUND(EXTRACT(EPOCH FROM (CAST(batches.expiry_date AS TIMESTAMP) - CAST(to_char(CURRENT_DATE, 'YYYY-MM-DD') AS TIMESTAMP))) / 86400) AS INTEGER))) AS days_left
-      FROM batches
-      WHERE ((((CASE ((((CASE (batches.quantity > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE ((CAST(ROUND(EXTRACT(EPOCH FROM (CAST(batches.expiry_date AS TIMESTAMP) - CAST(to_char(CURRENT_DATE, 'YYYY-MM-DD') AS TIMESTAMP))) / 86400) AS INTEGER)) <= 180) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0))%EXTRA%
+      SELECT (SELECT products.name FROM products WHERE products.id = purchase_lines.product_id) AS bucket,
+             SUM(((purchase_lines.units + purchase_lines.bonus_units))) AS received_units,
+             MIN((CAST(ROUND(EXTRACT(EPOCH FROM (CAST(purchase_lines.expiry_date AS TIMESTAMP) - CAST(to_char(CURRENT_DATE, 'YYYY-MM-DD') AS TIMESTAMP))) / 86400) AS INTEGER))) AS days_left
+      FROM purchase_lines
+      WHERE ((((CASE ((((CASE ((((CASE ((SELECT purchases.status FROM purchases WHERE purchases.id = purchase_lines.purchase_id) = 'posted') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (purchase_lines.expiry_date IS NOT NULL) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE ((CAST(ROUND(EXTRACT(EPOCH FROM (CAST(purchase_lines.expiry_date AS TIMESTAMP) - CAST(to_char(CURRENT_DATE, 'YYYY-MM-DD') AS TIMESTAMP))) / 86400) AS INTEGER)) <= 180) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0))%EXTRA%
       GROUP BY bucket
       
-      ORDER BY stock_value DESC
+      ORDER BY days_left DESC
       LIMIT 500
     `,
     // Whether the compiled query already opens a WHERE, decided at
@@ -2185,13 +2091,13 @@ const REPORTS = {
     // Compiled from params:. A ?f[...] key outside this set is a 400
     // rather than a no-op, exactly as it is on a list - a typo'd
     // parameter must never quietly widen a report.
-    paramFields: new Set(["product", "expiry_date", "received_on", "batch_no"]),
+    paramFields: new Set(["product", "expiry_date", "purchase.purchase_date", "batch_no"]),
     // What the report page draws its filter bar from. The same
     // descriptors a list page compiles, so it is the same component.
     params: [
       {
         field: "product",
-        labelKey: "batches.product",
+        labelKey: "purchase_lines.product",
         label: "Product",
         type: "select",
         optionsTable: "products",
@@ -2199,19 +2105,19 @@ const REPORTS = {
       },
       {
         field: "expiry_date",
-        labelKey: "batches.expiry_date",
+        labelKey: "purchase_lines.expiry_date",
         label: "Expiry Date",
         type: "date_range",
       },
       {
-        field: "received_on",
-        labelKey: "batches.received_on",
-        label: "Received On",
+        field: "purchase.purchase_date",
+        labelKey: "purchases.purchase_date",
+        label: "Purchase Date",
         type: "date_range",
       },
       {
         field: "batch_no",
-        labelKey: "batches.batch_no",
+        labelKey: "purchase_lines.batch_no",
         label: "Batch No",
         type: "contains",
       },
@@ -2235,13 +2141,13 @@ const REPORTS = {
       }
       // Dates are stored as ISO text, so these are string comparisons -
       // which is precisely why ISO is the storage format.
-      if (present(f["received_on"]?.from)) {
-        clauses.push('received_on >= ?');
-        values.push(stringValue(f["received_on"].from, "received_on" + '.from'));
+      if (present(f["purchase.purchase_date"]?.from)) {
+        clauses.push('(SELECT purchases.purchase_date FROM purchases WHERE purchases.id = purchase_lines.purchase_id) >= ?');
+        values.push(stringValue(f["purchase.purchase_date"].from, "purchase.purchase_date" + '.from'));
       }
-      if (present(f["received_on"]?.to)) {
-        clauses.push('received_on <= ?');
-        values.push(stringValue(f["received_on"].to, "received_on" + '.to'));
+      if (present(f["purchase.purchase_date"]?.to)) {
+        clauses.push('(SELECT purchases.purchase_date FROM purchases WHERE purchases.id = purchase_lines.purchase_id) <= ?');
+        values.push(stringValue(f["purchase.purchase_date"].to, "purchase.purchase_date" + '.to'));
       }
       if (present(f["batch_no"]?.contains)) {
         clauses.push("LOWER(CAST(batch_no AS TEXT)) LIKE LOWER('%' || ? || '%')");
@@ -2649,7 +2555,7 @@ const REPORTS = {
              SUM((((sale_invoice_lines.units * sale_invoice_lines.trade_price_base) * (1 - (CAST(sale_invoice_lines.discount_percent AS DOUBLE PRECISION) / 100))))) AS value,
              SUM(((((sale_invoice_lines.units * sale_invoice_lines.trade_price_base) * (1 - (CAST(sale_invoice_lines.discount_percent AS DOUBLE PRECISION) / 100))) - ((sale_invoice_lines.units + sale_invoice_lines.bonus_units) * sale_invoice_lines.cost_price)))) AS profit
       FROM sale_invoice_lines
-      %EXTRA%
+      WHERE ((((CASE ((((CASE ((SELECT sale_invoices.status FROM sale_invoices WHERE sale_invoices.id = sale_invoice_lines.sale_invoice_id) = 'posted') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) OR (((CASE ((SELECT sale_invoices.status FROM sale_invoices WHERE sale_invoices.id = sale_invoice_lines.sale_invoice_id) = 'delivered') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0))%EXTRA%
       GROUP BY bucket
       
       ORDER BY value DESC
@@ -2661,11 +2567,11 @@ const REPORTS = {
     // subquery, and that subquery has a WHERE of its own - so sniffing
     // the string says "yes" for a query whose top level has none, and
     // the spliced predicate arrives as `FROM t AND x = ?`.
-    hasWhere: false,
+    hasWhere: true,
     // Compiled from params:. A ?f[...] key outside this set is a 400
     // rather than a no-op, exactly as it is on a list - a typo'd
     // parameter must never quietly widen a report.
-    paramFields: new Set(["sale_invoice.invoice_date", "sale_invoice.customer", "sale_invoice.salesman", "product", "batch"]),
+    paramFields: new Set(["sale_invoice.invoice_date", "sale_invoice.customer", "sale_invoice.salesman", "product"]),
     // What the report page draws its filter bar from. The same
     // descriptors a list page compiles, so it is the same component.
     params: [
@@ -2699,14 +2605,6 @@ const REPORTS = {
         optionsTable: "products",
         optionsLabelKey: "name",
       },
-      {
-        field: "batch",
-        labelKey: "sale_invoice_lines.batch",
-        label: "Batch",
-        type: "select",
-        optionsTable: "batches",
-        optionsLabelKey: "lot",
-      },
     ],
     // One literal fragment per declared param, over a column that came
     // from the schema. Nothing here is assembled from the request.
@@ -2732,10 +2630,6 @@ const REPORTS = {
       if (present(f["product"])) {
         clauses.push('product_id = ?');
         values.push(numberValue(f["product"], "product"));
-      }
-      if (present(f["batch"])) {
-        clauses.push('batch_id = ?');
-        values.push(numberValue(f["batch"], "batch"));
       }
     },
     // The partition applies whatever the role, so this is not inside
@@ -2857,7 +2751,7 @@ const REPORTS = {
              SUM((((sale_invoice_lines.units + sale_invoice_lines.bonus_units) * sale_invoice_lines.cost_price))) AS cost,
              SUM(((((sale_invoice_lines.units * sale_invoice_lines.trade_price_base) * (1 - (CAST(sale_invoice_lines.discount_percent AS DOUBLE PRECISION) / 100))) - ((sale_invoice_lines.units + sale_invoice_lines.bonus_units) * sale_invoice_lines.cost_price)))) AS profit
       FROM sale_invoice_lines
-      %EXTRA%
+      WHERE ((((CASE ((((CASE ((SELECT sale_invoices.status FROM sale_invoices WHERE sale_invoices.id = sale_invoice_lines.sale_invoice_id) = 'posted') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) OR (((CASE ((SELECT sale_invoices.status FROM sale_invoices WHERE sale_invoices.id = sale_invoice_lines.sale_invoice_id) = 'delivered') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0))%EXTRA%
       GROUP BY bucket
       
       ORDER BY bucket
@@ -2869,11 +2763,11 @@ const REPORTS = {
     // subquery, and that subquery has a WHERE of its own - so sniffing
     // the string says "yes" for a query whose top level has none, and
     // the spliced predicate arrives as `FROM t AND x = ?`.
-    hasWhere: false,
+    hasWhere: true,
     // Compiled from params:. A ?f[...] key outside this set is a 400
     // rather than a no-op, exactly as it is on a list - a typo'd
     // parameter must never quietly widen a report.
-    paramFields: new Set(["sale_invoice.invoice_date", "sale_invoice.customer", "sale_invoice.salesman", "product", "batch"]),
+    paramFields: new Set(["sale_invoice.invoice_date", "sale_invoice.customer", "sale_invoice.salesman", "product"]),
     // What the report page draws its filter bar from. The same
     // descriptors a list page compiles, so it is the same component.
     params: [
@@ -2907,14 +2801,6 @@ const REPORTS = {
         optionsTable: "products",
         optionsLabelKey: "name",
       },
-      {
-        field: "batch",
-        labelKey: "sale_invoice_lines.batch",
-        label: "Batch",
-        type: "select",
-        optionsTable: "batches",
-        optionsLabelKey: "lot",
-      },
     ],
     // One literal fragment per declared param, over a column that came
     // from the schema. Nothing here is assembled from the request.
@@ -2940,10 +2826,6 @@ const REPORTS = {
       if (present(f["product"])) {
         clauses.push('product_id = ?');
         values.push(numberValue(f["product"], "product"));
-      }
-      if (present(f["batch"])) {
-        clauses.push('batch_id = ?');
-        values.push(numberValue(f["batch"], "batch"));
       }
     },
     // The partition applies whatever the role, so this is not inside
@@ -3505,7 +3387,7 @@ const REPORTS = {
              SUM((((sale_invoice_lines.units * sale_invoice_lines.trade_price_base) * (1 - (CAST(sale_invoice_lines.discount_percent AS DOUBLE PRECISION) / 100))))) AS sales_value,
              SUM(((((sale_invoice_lines.units * sale_invoice_lines.trade_price_base) * (1 - (CAST(sale_invoice_lines.discount_percent AS DOUBLE PRECISION) / 100))) - ((sale_invoice_lines.units + sale_invoice_lines.bonus_units) * sale_invoice_lines.cost_price)))) AS profit
       FROM sale_invoice_lines
-      %EXTRA%
+      WHERE ((((CASE ((((CASE ((SELECT sale_invoices.status FROM sale_invoices WHERE sale_invoices.id = sale_invoice_lines.sale_invoice_id) = 'posted') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) OR (((CASE ((SELECT sale_invoices.status FROM sale_invoices WHERE sale_invoices.id = sale_invoice_lines.sale_invoice_id) = 'delivered') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0))%EXTRA%
       GROUP BY bucket
       
       ORDER BY sales_value DESC
@@ -3517,11 +3399,11 @@ const REPORTS = {
     // subquery, and that subquery has a WHERE of its own - so sniffing
     // the string says "yes" for a query whose top level has none, and
     // the spliced predicate arrives as `FROM t AND x = ?`.
-    hasWhere: false,
+    hasWhere: true,
     // Compiled from params:. A ?f[...] key outside this set is a 400
     // rather than a no-op, exactly as it is on a list - a typo'd
     // parameter must never quietly widen a report.
-    paramFields: new Set(["sale_invoice.invoice_date", "sale_invoice.customer", "sale_invoice.salesman", "product", "batch"]),
+    paramFields: new Set(["sale_invoice.invoice_date", "sale_invoice.customer", "sale_invoice.salesman", "product"]),
     // What the report page draws its filter bar from. The same
     // descriptors a list page compiles, so it is the same component.
     params: [
@@ -3555,14 +3437,6 @@ const REPORTS = {
         optionsTable: "products",
         optionsLabelKey: "name",
       },
-      {
-        field: "batch",
-        labelKey: "sale_invoice_lines.batch",
-        label: "Batch",
-        type: "select",
-        optionsTable: "batches",
-        optionsLabelKey: "lot",
-      },
     ],
     // One literal fragment per declared param, over a column that came
     // from the schema. Nothing here is assembled from the request.
@@ -3588,10 +3462,6 @@ const REPORTS = {
       if (present(f["product"])) {
         clauses.push('product_id = ?');
         values.push(numberValue(f["product"], "product"));
-      }
-      if (present(f["batch"])) {
-        clauses.push('batch_id = ?');
-        values.push(numberValue(f["batch"], "batch"));
       }
     },
     // The partition applies whatever the role, so this is not inside
@@ -3889,7 +3759,7 @@ const REPORTS = {
              SUM(((CASE WHEN (((CASE (stock_adjustment_lines.direction = 'increase') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN (stock_adjustment_lines.units * stock_adjustment_lines.cost_price) ELSE 0 END))) AS value_in,
              COUNT(*) AS lines
       FROM stock_adjustment_lines
-      %EXTRA%
+      WHERE ((((CASE ((SELECT stock_adjustments.status FROM stock_adjustments WHERE stock_adjustments.id = stock_adjustment_lines.stock_adjustment_id) = 'posted') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0))%EXTRA%
       GROUP BY bucket, split
       
       ORDER BY value_out DESC
@@ -3901,11 +3771,11 @@ const REPORTS = {
     // subquery, and that subquery has a WHERE of its own - so sniffing
     // the string says "yes" for a query whose top level has none, and
     // the spliced predicate arrives as `FROM t AND x = ?`.
-    hasWhere: false,
+    hasWhere: true,
     // Compiled from params:. A ?f[...] key outside this set is a 400
     // rather than a no-op, exactly as it is on a list - a typo'd
     // parameter must never quietly widen a report.
-    paramFields: new Set(["stock_adjustment.adjustment_date", "stock_adjustment.reason", "product", "batch", "direction"]),
+    paramFields: new Set(["stock_adjustment.adjustment_date", "stock_adjustment.reason", "product", "direction"]),
     // What the report page draws its filter bar from. The same
     // descriptors a list page compiles, so it is the same component.
     params: [
@@ -3929,14 +3799,6 @@ const REPORTS = {
         type: "select",
         optionsTable: "products",
         optionsLabelKey: "name",
-      },
-      {
-        field: "batch",
-        labelKey: "stock_adjustment_lines.batch",
-        label: "Batch",
-        type: "select",
-        optionsTable: "batches",
-        optionsLabelKey: "lot",
       },
       {
         field: "direction",
@@ -3967,10 +3829,6 @@ const REPORTS = {
         clauses.push('product_id = ?');
         values.push(numberValue(f["product"], "product"));
       }
-      if (present(f["batch"])) {
-        clauses.push('batch_id = ?');
-        values.push(numberValue(f["batch"], "batch"));
-      }
       if (present(f["direction"])) {
         clauses.push('direction = ?');
         values.push(stringValue(f["direction"], "direction"));
@@ -3983,7 +3841,7 @@ const REPORTS = {
   stock_by_supplier: {
     name: "stock_by_supplier",
     title: "Available Stock by Supplier",
-    table: "batches",
+    table: "products",
     bucket: "none",
     groupLabel: "Supplier",
     metrics: [
@@ -3991,11 +3849,11 @@ const REPORTS = {
       { key: "stock_value", label: "Stock Value", kind: "decimal" },
     ],
     sql: `
-      SELECT (SELECT suppliers.name FROM suppliers WHERE suppliers.id = (SELECT products.supplier_id FROM products WHERE products.id = batches.product_id)) AS bucket,
-             SUM(batches.quantity) AS quantity,
-             SUM(((batches.quantity * batches.cost_price))) AS stock_value
-      FROM batches
-      WHERE ((((CASE (batches.quantity > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0))%EXTRA%
+      SELECT (SELECT suppliers.name FROM suppliers WHERE suppliers.id = products.supplier_id) AS bucket,
+             SUM(((COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)))) AS quantity,
+             SUM((((COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) * products.cost_price))) AS stock_value
+      FROM products
+      WHERE ((((CASE (((COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0))) > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0))%EXTRA%
       GROUP BY bucket
       
       ORDER BY stock_value DESC
@@ -4011,67 +3869,37 @@ const REPORTS = {
     // Compiled from params:. A ?f[...] key outside this set is a 400
     // rather than a no-op, exactly as it is on a list - a typo'd
     // parameter must never quietly widen a report.
-    paramFields: new Set(["product", "expiry_date", "received_on", "batch_no"]),
+    paramFields: new Set(["supplier", "category"]),
     // What the report page draws its filter bar from. The same
     // descriptors a list page compiles, so it is the same component.
     params: [
       {
-        field: "product",
-        labelKey: "batches.product",
-        label: "Product",
+        field: "supplier",
+        labelKey: "products.supplier",
+        label: "Supplier",
         type: "select",
-        optionsTable: "products",
+        optionsTable: "suppliers",
         optionsLabelKey: "name",
       },
       {
-        field: "expiry_date",
-        labelKey: "batches.expiry_date",
-        label: "Expiry Date",
-        type: "date_range",
-      },
-      {
-        field: "received_on",
-        labelKey: "batches.received_on",
-        label: "Received On",
-        type: "date_range",
-      },
-      {
-        field: "batch_no",
-        labelKey: "batches.batch_no",
-        label: "Batch No",
-        type: "contains",
+        field: "category",
+        labelKey: "products.category",
+        label: "Category",
+        type: "select",
+        optionsTable: "product_categories",
+        optionsLabelKey: "name",
       },
     ],
     // One literal fragment per declared param, over a column that came
     // from the schema. Nothing here is assembled from the request.
     readerWhere(f, clauses, values) {
-      if (present(f["product"])) {
-        clauses.push('product_id = ?');
-        values.push(numberValue(f["product"], "product"));
+      if (present(f["supplier"])) {
+        clauses.push('supplier_id = ?');
+        values.push(numberValue(f["supplier"], "supplier"));
       }
-      // Dates are stored as ISO text, so these are string comparisons -
-      // which is precisely why ISO is the storage format.
-      if (present(f["expiry_date"]?.from)) {
-        clauses.push('expiry_date >= ?');
-        values.push(stringValue(f["expiry_date"].from, "expiry_date" + '.from'));
-      }
-      if (present(f["expiry_date"]?.to)) {
-        clauses.push('expiry_date <= ?');
-        values.push(stringValue(f["expiry_date"].to, "expiry_date" + '.to'));
-      }
-      // Dates are stored as ISO text, so these are string comparisons -
-      // which is precisely why ISO is the storage format.
-      if (present(f["received_on"]?.from)) {
-        clauses.push('received_on >= ?');
-        values.push(stringValue(f["received_on"].from, "received_on" + '.from'));
-      }
-      if (present(f["received_on"]?.to)) {
-        clauses.push('received_on <= ?');
-        values.push(stringValue(f["received_on"].to, "received_on" + '.to'));
-      }
-      if (present(f["batch_no"]?.contains)) {
-        clauses.push("LOWER(CAST(batch_no AS TEXT)) LIKE LOWER('%' || ? || '%')");
-        values.push(stringValue(f["batch_no"].contains, "batch_no"));
+      if (present(f["category"])) {
+        clauses.push('category_id = ?');
+        values.push(numberValue(f["category"], "category"));
       }
     },
     // The partition applies whatever the role, so this is not inside
@@ -4095,7 +3923,7 @@ const REPORTS = {
              SUM(((purchase_lines.bonus_units * purchase_lines.cost_price))) AS bonus_value,
              SUM(purchase_lines.units) AS purchased
       FROM purchase_lines
-      %EXTRA%
+      WHERE ((((CASE ((SELECT purchases.status FROM purchases WHERE purchases.id = purchase_lines.purchase_id) = 'posted') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0))%EXTRA%
       GROUP BY bucket
       
       ORDER BY bonus_value DESC
@@ -4107,7 +3935,7 @@ const REPORTS = {
     // subquery, and that subquery has a WHERE of its own - so sniffing
     // the string says "yes" for a query whose top level has none, and
     // the spliced predicate arrives as `FROM t AND x = ?`.
-    hasWhere: false,
+    hasWhere: true,
     // Compiled from params:. A ?f[...] key outside this set is a 400
     // rather than a no-op, exactly as it is on a list - a typo'd
     // parameter must never quietly widen a report.
@@ -4213,7 +4041,7 @@ const REPORTS = {
     // Compiled from params:. A ?f[...] key outside this set is a 400
     // rather than a no-op, exactly as it is on a list - a typo'd
     // parameter must never quietly widen a report.
-    paramFields: new Set(["entry_date", "product", "batch", "doc_type"]),
+    paramFields: new Set(["entry_date", "product", "doc_type"]),
     // What the report page draws its filter bar from. The same
     // descriptors a list page compiles, so it is the same component.
     params: [
@@ -4230,14 +4058,6 @@ const REPORTS = {
         type: "select",
         optionsTable: "products",
         optionsLabelKey: "name",
-      },
-      {
-        field: "batch",
-        labelKey: "stock_ledger.batch",
-        label: "Batch",
-        type: "select",
-        optionsTable: "batches",
-        optionsLabelKey: "lot",
       },
       {
         field: "doc_type",
@@ -4263,10 +4083,6 @@ const REPORTS = {
       if (present(f["product"])) {
         clauses.push('product_id = ?');
         values.push(numberValue(f["product"], "product"));
-      }
-      if (present(f["batch"])) {
-        clauses.push('batch_id = ?');
-        values.push(numberValue(f["batch"], "batch"));
       }
       if (present(f["doc_type"]?.in)) {
         const items = listValue(f["doc_type"].in, "doc_type").map((v) => stringValue(v, "doc_type"));
@@ -4311,7 +4127,7 @@ const REPORTS = {
     // Compiled from params:. A ?f[...] key outside this set is a 400
     // rather than a no-op, exactly as it is on a list - a typo'd
     // parameter must never quietly widen a report.
-    paramFields: new Set(["entry_date", "product", "batch", "doc_type"]),
+    paramFields: new Set(["entry_date", "product", "doc_type"]),
     // What the report page draws its filter bar from. The same
     // descriptors a list page compiles, so it is the same component.
     params: [
@@ -4328,14 +4144,6 @@ const REPORTS = {
         type: "select",
         optionsTable: "products",
         optionsLabelKey: "name",
-      },
-      {
-        field: "batch",
-        labelKey: "stock_ledger.batch",
-        label: "Batch",
-        type: "select",
-        optionsTable: "batches",
-        optionsLabelKey: "lot",
       },
       {
         field: "doc_type",
@@ -4361,10 +4169,6 @@ const REPORTS = {
       if (present(f["product"])) {
         clauses.push('product_id = ?');
         values.push(numberValue(f["product"], "product"));
-      }
-      if (present(f["batch"])) {
-        clauses.push('batch_id = ?');
-        values.push(numberValue(f["batch"], "batch"));
       }
       if (present(f["doc_type"]?.in)) {
         const items = listValue(f["doc_type"].in, "doc_type").map((v) => stringValue(v, "doc_type"));
@@ -4493,7 +4297,7 @@ const REPORTS = {
              SUM((((sale_invoice_lines.units * sale_invoice_lines.trade_price_base) * (1 - (CAST(sale_invoice_lines.discount_percent AS DOUBLE PRECISION) / 100))))) AS value,
              SUM(((((sale_invoice_lines.units * sale_invoice_lines.trade_price_base) * (1 - (CAST(sale_invoice_lines.discount_percent AS DOUBLE PRECISION) / 100))) - ((sale_invoice_lines.units + sale_invoice_lines.bonus_units) * sale_invoice_lines.cost_price)))) AS profit
       FROM sale_invoice_lines
-      %EXTRA%
+      WHERE ((((CASE ((((CASE ((SELECT sale_invoices.status FROM sale_invoices WHERE sale_invoices.id = sale_invoice_lines.sale_invoice_id) = 'posted') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) OR (((CASE ((SELECT sale_invoices.status FROM sale_invoices WHERE sale_invoices.id = sale_invoice_lines.sale_invoice_id) = 'delivered') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0))%EXTRA%
       GROUP BY bucket
       
       ORDER BY value DESC
@@ -4505,11 +4309,11 @@ const REPORTS = {
     // subquery, and that subquery has a WHERE of its own - so sniffing
     // the string says "yes" for a query whose top level has none, and
     // the spliced predicate arrives as `FROM t AND x = ?`.
-    hasWhere: false,
+    hasWhere: true,
     // Compiled from params:. A ?f[...] key outside this set is a 400
     // rather than a no-op, exactly as it is on a list - a typo'd
     // parameter must never quietly widen a report.
-    paramFields: new Set(["sale_invoice.invoice_date", "sale_invoice.customer", "sale_invoice.salesman", "product", "batch"]),
+    paramFields: new Set(["sale_invoice.invoice_date", "sale_invoice.customer", "sale_invoice.salesman", "product"]),
     // What the report page draws its filter bar from. The same
     // descriptors a list page compiles, so it is the same component.
     params: [
@@ -4543,14 +4347,6 @@ const REPORTS = {
         optionsTable: "products",
         optionsLabelKey: "name",
       },
-      {
-        field: "batch",
-        labelKey: "sale_invoice_lines.batch",
-        label: "Batch",
-        type: "select",
-        optionsTable: "batches",
-        optionsLabelKey: "lot",
-      },
     ],
     // One literal fragment per declared param, over a column that came
     // from the schema. Nothing here is assembled from the request.
@@ -4576,10 +4372,6 @@ const REPORTS = {
       if (present(f["product"])) {
         clauses.push('product_id = ?');
         values.push(numberValue(f["product"], "product"));
-      }
-      if (present(f["batch"])) {
-        clauses.push('batch_id = ?');
-        values.push(numberValue(f["batch"], "batch"));
       }
     },
     // The partition applies whatever the role, so this is not inside

@@ -46,7 +46,6 @@ const META_1 = [
 
 const LINES_2 = [
   { key: "product_label", labelKey: "stock_adjustment_lines.product", label: "Product", kind: "string", numeric: false },
-  { key: "batch_label", labelKey: "stock_adjustment_lines.batch", label: "Batch", kind: "string", numeric: false },
   { key: "units", labelKey: "stock_adjustment_lines.units", label: "Units", kind: "int", numeric: true },
 ];
 

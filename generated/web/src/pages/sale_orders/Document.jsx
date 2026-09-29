@@ -176,6 +176,8 @@ const SAVE_AND = TRANSITIONS.find((tr) => tr.from === INITIAL_STATE && tr.to ===
 // edited or deleted. The API refuses the edit too; this only stops the
 // page from offering one.
 const LOCKED = ["invoiced", "cancelled"];
+// Locked states whose records may still be deleted (never edited).
+const DELETABLE = ["cancelled"];
 
 
 // A key that is stable across re-orders, which the array index is not.
@@ -1289,7 +1291,7 @@ function SaleOrdersDocumentInner({ record, isNew, id, navigate, queryClient, pre
             </Menu>
           </Group>
 
-          {!isNew && canDelete && (!locked) && (
+          {!isNew && canDelete && (!locked || DELETABLE.includes(String(header.status))) && (
             <Button
                 size={phone ? 'sm' : undefined}
               color="red"

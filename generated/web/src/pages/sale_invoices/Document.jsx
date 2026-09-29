@@ -93,7 +93,7 @@ const isBlankValue = (v) => v === null || v === undefined || v === '';
 // Two lines are the same line when all of these agree - the item, and
 // whatever else tells two of it apart (a batch, in or out). The same
 // thing twice is one line with more of it.
-const MERGE_BY = ["product_id", "batch_id"];
+const MERGE_BY = ["product_id"];
 // A line is not an item until these are chosen.
 const MERGE_ITEM = ["product_id"];
 // Picking one of these merges at once; a typed key merges on Save.
@@ -195,6 +195,8 @@ const SAVE_AND = TRANSITIONS.find((tr) => tr.from === INITIAL_STATE && tr.to ===
 // edited or deleted. The API refuses the edit too; this only stops the
 // page from offering one.
 const LOCKED = ["posted", "delivered", "cancelled"];
+// Locked states whose records may still be deleted (never edited).
+const DELETABLE = ["cancelled"];
 
 
 // A key that is stable across re-orders, which the array index is not.
@@ -328,10 +330,10 @@ function lineAmount(line) {
 // thing.
 const PREFILL = {
   sale_invoices: {
-    fields: [["currency", "currency"], ["delivery_charges", "delivery_charges"], ["due_date", "due_date"], ["exchange_rate", "exchange_rate"], ["invoice_date", "invoice_date"], ["note", "note"], ["order_no", "order_no"], ["payment_type", "payment_type"], ["posted_total", "posted_total"], ["special_discount", "special_discount"], ["booker_id", "booker_id"], ["customer_id", "customer_id"], ["sale_order_id", "sale_order_id"], ["salesman_id", "salesman_id"]],
+    fields: [["currency", "currency"], ["delivery_charges", "delivery_charges"], ["due_date", "due_date"], ["exchange_rate", "exchange_rate"], ["invoice_date", "invoice_date"], ["note", "note"], ["order_no", "order_no"], ["payment_type", "payment_type"], ["posted_cost", "posted_cost"], ["posted_total", "posted_total"], ["special_discount", "special_discount"], ["booker_id", "booker_id"], ["customer_id", "customer_id"], ["sale_order_id", "sale_order_id"], ["salesman_id", "salesman_id"]],
     lines: {
       from: "sale_invoice_lines",
-      fields: [["bonus_units", "bonus_units"], ["cost_price", "cost_price"], ["discount_percent", "discount_percent"], ["trade_price", "trade_price"], ["units", "units"], ["batch_id", "batch_id"], ["product_id", "product_id"]],
+      fields: [["bonus_units", "bonus_units"], ["cost_price", "cost_price"], ["discount_percent", "discount_percent"], ["trade_price", "trade_price"], ["units", "units"], ["product_id", "product_id"]],
     },
   },
   sale_orders: {
@@ -929,21 +931,6 @@ function SaleInvoicesDocumentInner({ record, isNew, id, navigate, queryClient, p
         : await apiPut(`/sale_invoices/${id}`, payload);
       queryClient.invalidateQueries({ queryKey: ["sale_invoices"] });
       if (isNew) runPrintAfter(saved?.id, 'create');
-      // The server allocates stock, so one entered line can come back as
-      // several - one per lot it took from. That is a change to what the
-      // operator typed, and a change nobody is told about is one they
-      // find out about from the printed invoice.
-      const sentCount = payload.sale_invoice_lines.length;
-      const savedCount = (saved?.sale_invoice_lines ?? []).length;
-      if (savedCount > sentCount) {
-        notifications.show({
-          color: 'blue',
-          title: t('ui.stock_allocated', 'Stock allocated'),
-          message: t('ui.lines_split_across_stock', '{count} lines were split to take stock from more than one place.', {
-            count: savedCount - sentCount + 1,
-          }),
-        });
-      }
       notifications.show({
         color: 'teal',
         message: isNew
@@ -1537,7 +1524,7 @@ function SaleInvoicesDocumentInner({ record, isNew, id, navigate, queryClient, p
             </Menu>
           </Group>
 
-          {!isNew && canDelete && (!locked) && (
+          {!isNew && canDelete && (!locked || DELETABLE.includes(String(header.status))) && (
             <Button
                 size={phone ? 'sm' : undefined}
               color="red"

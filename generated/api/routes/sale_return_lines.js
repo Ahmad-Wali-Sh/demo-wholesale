@@ -22,21 +22,10 @@ const { record: recordAudit, diff: diffFields } = require('../audit.js');
 const { dbErrorMessage } = require('../constraints.js');
 const { levelFor } = require('../permissions.js');
 
-// A related row an action reads. It is fetched only when its foreign key
-// is set, so an optional relation stays optional - and a rule that reads
-// one nobody chose is refused here, in a sentence, at the moment the rule
-// reaches it, rather than as a TypeError three frames down.
-function need(row, table, relation) {
-  if (!row) {
-    throw new Error(`${table} needs a ${relation}: the rules that run when this is saved read from it, and none was chosen`);
-  }
-  return row;
-}
-
 const router = express.Router();
 
-const SELECT_COLUMNS = ["id", "cost_price", "line_reason", "restock", "trade_price", "trade_price_base", "units", "company_id", "batch_id", "product_id", "sale_return_id", "created_at", "updated_at", "(sale_return_lines.units * sale_return_lines.cost_price) AS line_cost", "(sale_return_lines.units * sale_return_lines.trade_price) AS line_total", "(sale_return_lines.units * sale_return_lines.trade_price_base) AS line_total_base", "(SELECT (COALESCE(batches.batch_no, '—')) FROM batches WHERE batches.id = sale_return_lines.batch_id) AS batch_label", "(SELECT products.name FROM products WHERE products.id = sale_return_lines.product_id) AS product_label", "(SELECT sale_returns.return_no FROM sale_returns WHERE sale_returns.id = sale_return_lines.sale_return_id) AS sale_return_label"];
-const WRITABLE_COLUMNS = ["cost_price", "line_reason", "restock", "trade_price", "units", "batch_id", "product_id", "sale_return_id"];
+const SELECT_COLUMNS = ["id", "cost_price", "line_reason", "restock", "trade_price", "trade_price_base", "units", "company_id", "product_id", "sale_return_id", "created_at", "updated_at", "(CASE WHEN ((sale_return_lines.restock) <> 0) THEN (sale_return_lines.units * sale_return_lines.cost_price) ELSE 0 END) AS line_cost", "(sale_return_lines.units * sale_return_lines.trade_price) AS line_total", "(sale_return_lines.units * sale_return_lines.trade_price_base) AS line_total_base", "(SELECT products.name FROM products WHERE products.id = sale_return_lines.product_id) AS product_label", "(SELECT sale_returns.return_no FROM sale_returns WHERE sale_returns.id = sale_return_lines.sale_return_id) AS sale_return_label"];
+const WRITABLE_COLUMNS = ["cost_price", "line_reason", "restock", "trade_price", "units", "product_id", "sale_return_id"];
 
 // Optional text an untouched input sent as "" is stored as NULL: "" is a
 // value, and two records without a phone would otherwise collide on a
@@ -45,26 +34,6 @@ const BLANK_IS_NULL = ["line_reason"];
 function blanksToNull(body) {
   for (const c of BLANK_IS_NULL) {
     if (typeof body[c] === 'string' && body[c].trim() === '') body[c] = null;
-  }
-}
-
-// The schema's own defaults, compiled.
-//
-// They already reach SQLite through each column's DEFAULT clause, so
-// this is not about what gets STORED - it is about what an action
-// READS. A create where the client sent no discount left `new.discount`
-// undefined, and `amount + undefined` is NaN, which a posting rule
-// reported as "amount is not a number" three frames away from the
-// column that caused it. Filling them in first means the row the
-// actions see is the row that is about to be written.
-const COLUMN_DEFAULTS = {
-  cost_price: 0,
-  restock: 1,
-};
-
-function applyDefaults(row) {
-  for (const [column, value] of Object.entries(COLUMN_DEFAULTS)) {
-    if (row[column] === undefined || row[column] === null) row[column] = value;
   }
 }
 // Set by the route from the session, so it is not writable by a client -
@@ -81,8 +50,8 @@ const CONVERTED_COLUMNS = ["trade_price_base"];
 // Every name a row in the list response can be keyed by: real columns,
 // computed aliases, and joined <relation>_label columns alike. This is
 // the only set ?sort= is allowed to name.
-const SORTABLE_KEYS = new Set(["id", "cost_price", "line_reason", "restock", "trade_price", "trade_price_base", "units", "company_id", "batch_id", "product_id", "sale_return_id", "created_at", "updated_at", "line_cost", "line_total", "line_total_base", "batch_label", "product_label", "sale_return_label"]);
-const SEARCH_COLUMNS = ["product_label", "batch_label", "line_reason"];
+const SORTABLE_KEYS = new Set(["id", "cost_price", "line_reason", "restock", "trade_price", "trade_price_base", "units", "company_id", "product_id", "sale_return_id", "created_at", "updated_at", "line_cost", "line_total", "line_total_base", "product_label", "sale_return_label"]);
+const SEARCH_COLUMNS = ["product_label", "line_reason"];
 const DEFAULT_SORT = "id";
 const DEFAULT_DIR = "asc";
 
@@ -90,7 +59,7 @@ const DEFAULT_DIR = "asc";
 // rather than a no-op, so a typo'd filter never silently returns
 // unfiltered data. A table that declares no filters accepts no ?f[...]
 // at all - the empty set is a rule, not an absence of one.
-const FILTER_FIELDS = new Set(["sale_return", "product", "batch", "restock"]);
+const FILTER_FIELDS = new Set(["sale_return", "product", "restock"]);
 const { writingCompany } = require('../companies.js');
 
 // Every read of this table is inside one company, and every write lands
@@ -115,13 +84,6 @@ const SELECT_SQL = `SELECT ${SELECT_COLUMNS.join(', ')} FROM sale_return_lines`;
 // valid rows and one wrong document.
 async function crossCompany(body, companyId) {
   if (companyId === null) return null;
-  if (body.batch_id !== undefined && body.batch_id !== null) {
-    const row = await db.get('SELECT company_id FROM batches WHERE id = ?', [body.batch_id]);
-    if (!row) return 'that Batch no longer exists';
-    if (row.company_id !== companyId) {
-      return 'that Batch belongs to another company and cannot be used here';
-    }
-  }
   if (body.product_id !== undefined && body.product_id !== null) {
     const row = await db.get('SELECT company_id FROM products WHERE id = ?', [body.product_id]);
     if (!row) return 'that Product no longer exists';
@@ -216,10 +178,6 @@ function buildListQuery(req, level) {
       where.push('product_id = ?');
       whereParams.push(numberValue(f['product'], 'product'));
     }
-    if (present(f['batch'])) {
-      where.push('batch_id = ?');
-      whereParams.push(numberValue(f['batch'], 'batch'));
-    }
     if (present(f['restock'])) {
       where.push('restock = ?');
       whereParams.push(booleanValue(f['restock'], 'restock'));
@@ -270,7 +228,6 @@ router.get('/', async (req, res) => {
 const EXPORT_COLUMNS = [
   { key: "sale_return_label", label: "Sale Return", kind: "string" },
   { key: "product_label", label: "Product", kind: "string" },
-  { key: "batch_label", label: "Batch", kind: "string" },
   { key: "units", label: "Units", kind: "int" },
   { key: "trade_price", label: "Trade Price", kind: "decimal" },
   { key: "line_total", label: "Line Total", kind: "decimal" },
@@ -435,27 +392,9 @@ router.post('/', async (req, res) => {
   }
 
   try {
-    // "new" is the incoming record itself - on_create has no existing
-    // row to read back, so guards and actions see exactly what's about
-    // to be written, not a re-fetched copy.
-    // Which means the defaults have to be in it before a guard reads
-    // one: a guard runs before the write it is guarding, so it cannot
-    // wait for insertRow() to fill them.
-    applyDefaults(body);
-    const newRow = body;
-    const sale_return = newRow?.sale_return_id == null ? null : await db.get('SELECT * FROM sale_returns WHERE id = ?', [newRow.sale_return_id]);
     const txn = async () => {
     return db.tx(async () => {
       const info = await insertRow();
-      // The row now has an id, and its own actions are entitled to it:
-      // a register entry that points back at the line that wrote it, or
-      // a notification that links to the record just created, is one of
-      // the commonest things an on_create step does. Without this,
-      // `new.id` is undefined and the write it feeds silently addresses
-      // no row at all.
-      newRow.id = info.lastInsertRowid;
-      await db.run("UPDATE batches SET quantity = (quantity + CAST(? AS INTEGER)) WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [newRow.units, newRow.batch_id]);
-      await db.run("INSERT INTO stock_ledger (batch_id, doc_no, doc_type, entry_date, in_qty, memo, out_qty, product_id, rate, company_id) VALUES (CAST(? AS INTEGER), CAST(? AS TEXT), 'sale_return', CAST(? AS TEXT), CAST(? AS INTEGER), CAST(? AS TEXT), 0, CAST(? AS INTEGER), CAST(? AS DOUBLE PRECISION), ?)", [newRow.batch_id, need(sale_return, "sale_return_lines", "sale_return").return_no, need(sale_return, "sale_return_lines", "sale_return").return_date, newRow.units, newRow.line_reason, newRow.product_id, newRow.trade_price_base, newRow.company_id]);
       // Inside the transaction, so a rollback below takes the log entry
       // with it. An audit trail that outlives the write it describes is
       // worse than none.
@@ -510,10 +449,9 @@ router.put('/:id', async (req, res) => {
   const assignments = fields.map((c) => `${c} = ?`).join(', ');
   const values = fields.map((c) => toSQLite(body[c]));
   try {
-    // Fetched with the same visibility a read would have (including any
-    // "own" restriction), so a row this role can't see 404s here rather
-    // than running guards/actions against data it was never allowed to
-    // touch.
+    // Auditing an update needs the row as it was, so it is fetched even
+    // though nothing else on this path requires it - "what did it say
+    // before?" is the question a log exists to answer.
     const fetchParams = [req.params.id];
     let fetchSql = `SELECT * FROM sale_return_lines WHERE id = ?`;
     if (req.company.id !== null) {
@@ -522,17 +460,16 @@ router.put('/:id', async (req, res) => {
     }
     const oldRow = await db.get(fetchSql, fetchParams);
     if (!oldRow) return res.status(404).json({ error: 'sale_return_lines not found' });
-    let newRow = { ...oldRow, ...body };
+
     const txn = async () => {
     return db.tx(async () => {
-      const info = await db.run(`UPDATE sale_return_lines SET ${assignments} WHERE id = ?`, [...values, req.params.id]);
-      await db.run("UPDATE batches SET quantity = (quantity - CAST(? AS INTEGER)) WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [oldRow.units, oldRow.batch_id]);
-      await db.run("UPDATE batches SET quantity = (quantity + CAST(? AS INTEGER)) WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [newRow.units, newRow.batch_id]);
+      const result = await db.run(`UPDATE sale_return_lines SET ${assignments} WHERE id = ?`, [...values, oldRow.id]);
       await recordAudit('sale_return_lines', oldRow.id, 'update', req.user, diffFields(oldRow, body));
-      return info;
+      return result;
     });
   };
     const info = await txn();
+    if (info.changes === 0) return res.status(404).json({ error: 'sale_return_lines not found' });
     const row = await db.get(`${SELECT_SQL} WHERE id = ?`, [req.params.id]);
     res.json(row);
   } catch (err) {
@@ -552,10 +489,9 @@ router.delete('/:id', async (req, res) => {
     if (state) return res.status(409).json({ error: `this sale return is ${state.replace(/_/g, ' ')}; its lines can no longer change` });
   }
   try {
+    // Auditing a delete needs the row before it goes, so it is fetched
+    // even though nothing else on this path requires it.
     const fetchParams = [req.params.id];
-    // Fetched with the full SELECT when an action reads a computed
-    // field: this is the last moment those values exist, and after the
-    // DELETE there is nothing left to compute them from.
     let fetchSql = `SELECT * FROM sale_return_lines WHERE id = ?`;
     if (req.company.id !== null) {
       fetchSql += ` AND company_id = ?`;
@@ -563,18 +499,16 @@ router.delete('/:id', async (req, res) => {
     }
     const oldRow = await db.get(fetchSql, fetchParams);
     if (!oldRow) return res.status(404).json({ error: 'sale_return_lines not found' });
+
     const txn = async () => {
     return db.tx(async () => {
-      const info = await db.run(DELETE_SQL, deleteParams(req.params.id));
-      await db.run("UPDATE batches SET quantity = (quantity - CAST(? AS INTEGER)) WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [oldRow.units, oldRow.batch_id]);
-      await db.run("INSERT INTO stock_ledger (batch_id, doc_no, doc_type, entry_date, in_qty, memo, out_qty, product_id, rate, company_id) VALUES (CAST(? AS INTEGER), 'SRN line removed', 'adjustment', to_char(CURRENT_DATE, 'YYYY-MM-DD'), 0, 'Sale return line removed', CAST(? AS INTEGER), CAST(? AS INTEGER), CAST(? AS DOUBLE PRECISION), ?)", [oldRow.batch_id, oldRow.units, oldRow.product_id, oldRow.trade_price_base, oldRow.company_id]);
-      return info;
+      const result = await db.run(DELETE_SQL, deleteParams(oldRow.id));
+      await recordAudit('sale_return_lines', oldRow.id, 'delete', req.user, oldRow);
+      return result;
     });
   };
-    // The whole row, not a diff. What a deleted record contained IS the
-    // interesting thing about its deletion.
-    await recordAudit('sale_return_lines', oldRow.id, 'delete', req.user, oldRow);
-    await txn();
+    const info = await txn();
+    if (info.changes === 0) return res.status(404).json({ error: 'sale_return_lines not found' });
     res.status(204).end();
   } catch (err) {
     // Usually a foreign key: something still refers to this row.

@@ -30,8 +30,6 @@ import { IconPlus } from '@tabler/icons-react';
 import { useT } from './i18n.jsx';
 import AreasList from './pages/areas/List.jsx';
 import AreasForm from './pages/areas/Form.jsx';
-import BatchesList from './pages/batches/List.jsx';
-import BatchesForm from './pages/batches/Form.jsx';
 import BookersList from './pages/bookers/List.jsx';
 import BookersForm from './pages/bookers/Form.jsx';
 import BricksList from './pages/bricks/List.jsx';
@@ -105,12 +103,6 @@ export const MANAGERS = {
     titleKey: "areas",
     List: AreasList,
     Form: AreasForm,
-  },
-  batches: {
-    title: "Batches",
-    titleKey: "batches",
-    List: BatchesList,
-    Form: BatchesForm,
   },
   bookers: {
     title: "Bookers",

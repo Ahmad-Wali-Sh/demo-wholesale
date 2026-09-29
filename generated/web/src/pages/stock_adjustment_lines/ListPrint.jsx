@@ -34,7 +34,6 @@ const SUMMARY = {
 const COLUMNS = [
   { key: "stock_adjustment_label", labelKey: "stock_adjustment_lines.stock_adjustment", label: "Stock Adjustment", kind: "string", numeric: false },
   { key: "product_label", labelKey: "stock_adjustment_lines.product", label: "Product", kind: "string", numeric: false },
-  { key: "batch_label", labelKey: "stock_adjustment_lines.batch", label: "Batch", kind: "string", numeric: false },
   { key: "direction", labelKey: "stock_adjustment_lines.direction", label: "Direction", kind: "enum", numeric: false },
   { key: "units", labelKey: "stock_adjustment_lines.units", label: "Units", kind: "int", numeric: true },
   { key: "cost_price", labelKey: "stock_adjustment_lines.cost_price", label: "Cost Price", kind: "decimal", numeric: true },
@@ -45,7 +44,6 @@ const COLUMNS = [
 const FILTERS = [
   { field: "stock_adjustment", labelKey: "stock_adjustment_lines.stock_adjustment", label: "Stock Adjustment", type: "select" },
   { field: "product", labelKey: "stock_adjustment_lines.product", label: "Product", type: "select" },
-  { field: "batch", labelKey: "stock_adjustment_lines.batch", label: "Batch", type: "select" },
   { field: "direction", labelKey: "stock_adjustment_lines.direction", label: "Direction", type: "select" },
   { field: "units", labelKey: "stock_adjustment_lines.units", label: "Units", type: "range" },
 ];

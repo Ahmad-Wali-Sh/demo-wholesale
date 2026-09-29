@@ -13,6 +13,8 @@ import {
   Menu,
   Pagination,
   Paper,
+  ScrollArea,
+  SegmentedControl,
   Select,
   Skeleton,
   Stack,
@@ -173,7 +175,7 @@ const FILTERS = [
     field: "status",
     labelKey: "stock_adjustments.status",
     label: "Status",
-    type: "select",
+    type: "multiselect",
     options: [{ value: "draft", labelKey: "stock_adjustments.status.draft", label: "draft" }, { value: "posted", labelKey: "stock_adjustments.status.posted", label: "posted" }, { value: "cancelled", labelKey: "stock_adjustments.status.cancelled", label: "cancelled" }],
   },
   {
@@ -218,6 +220,24 @@ function badgeColor(column, value) {
 function humanizeValue(value) {
   const s = String(value ?? '').replace(/[_-]+/g, ' ');
   return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+// ui.views: tabs above the list, each the filter state it writes - the
+// same state the Filters panel keeps in the URL.
+const VIEWS = [
+  { key: 'v0', labelKey: "view.stock_adjustments.Active", label: "Active", state: { "status": { in: "draft,posted" } }, isDefault: true },
+  { key: 'v1', labelKey: "view.stock_adjustments.Cancelled", label: "Cancelled", state: { "status": { in: "cancelled" } }, isDefault: false },
+];
+
+// Which view the filters currently are, if any: every field the view sets
+// has its value, and nothing else is filtered.
+function activeView(state) {
+  const keys = Object.keys(state ?? {});
+  if (keys.length === 0) return 'all';
+  const view = VIEWS.find(
+    (v) => Object.keys(v.state).length === keys.length && keys.every((k) => JSON.stringify(v.state[k]) === JSON.stringify(state[k]))
+  );
+  return view ? view.key : null;
 }
 
 // `embedded` is set when this list is a tab of a hub page. It suppresses
@@ -297,6 +317,7 @@ export default function StockAdjustmentsList({ embedded = false, onOpen, onNew }
   const filterState = readFilters(searchParams);
   const activeFilters = activeFilterCount(filterState);
   const [filtersOpen, setFiltersOpen] = useState(activeFilters > 0);
+  const currentView = activeView(filterState);
   // Phones get the stacked table - a card per row - and no minimum width
   // to scroll sideways across.
   const phone = useMediaQuery('(max-width: 48em)');
@@ -312,7 +333,7 @@ export default function StockAdjustmentsList({ embedded = false, onOpen, onNew }
   }
 
   // The view a list opens on: the reader's own saved default, else the
-  // business's (Settings > Defaults) - once, when
+  // business's (Settings > Defaults), else the default tab - once, when
   // the URL says nothing else, so a link to a filtered list still means
   // what it says. A date saved as a period (Today) is today's dates.
   const { all: listDefaults, loading: listDefaultsLoading } = useListDefaults();
@@ -328,6 +349,8 @@ export default function StockAdjustmentsList({ embedded = false, onOpen, onNew }
     const saved = myDefault ?? businessDefault;
     if (bare && saved) {
       setSearchParams(resolvePeriods(new URLSearchParams(saved)), { replace: true });
+    } else if (bare && VIEWS.some((v) => v.isDefault)) {
+      update((params) => writeFilters(params, VIEWS.find((v) => v.isDefault).state));
     } else {
       const fresh = resolvePeriods(new URLSearchParams(searchParams));
       if (fresh.toString() !== searchParams.toString()) setSearchParams(fresh, { replace: true });
@@ -605,6 +628,19 @@ export default function StockAdjustmentsList({ embedded = false, onOpen, onNew }
           ) : null
         }
       />
+
+      <ScrollArea type="never">
+        <SegmentedControl
+          value={currentView ?? ''}
+          onChange={(key) =>
+            update((params) => writeFilters(params, key === 'all' ? {} : VIEWS.find((v) => v.key === key)?.state ?? {}))
+          }
+          data={[
+            { value: 'all', label: t('ui.all', 'All') },
+            ...VIEWS.map((v) => ({ value: v.key, label: t(v.labelKey, v.label) })),
+          ]}
+        />
+      </ScrollArea>
 
       <FilterBar
         filters={FILTERS}

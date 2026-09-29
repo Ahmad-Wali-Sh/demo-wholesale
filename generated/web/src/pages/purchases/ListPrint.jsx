@@ -46,7 +46,7 @@ const COLUMNS = [
 
 const FILTERS = [
   { field: "supplier", labelKey: "purchases.supplier", label: "Supplier", type: "select" },
-  { field: "status", labelKey: "purchases.status", label: "Status", type: "select" },
+  { field: "status", labelKey: "purchases.status", label: "Status", type: "multiselect" },
   { field: "currency", labelKey: "purchases.currency", label: "Currency", type: "select" },
   { field: "purchase_date", labelKey: "purchases.purchase_date", label: "Purchase Date", type: "date_range" },
   { field: "due_date", labelKey: "purchases.due_date", label: "Due Date", type: "date_range" },

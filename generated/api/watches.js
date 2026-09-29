@@ -192,17 +192,16 @@ const WATCHES = [
              supplier_id,
              created_at,
              updated_at,
-             (SELECT COUNT(*) FROM batches WHERE batches.product_id = products.id) AS batch_count,
-             (CASE (COALESCE((SELECT SUM(batches.quantity) FROM batches WHERE batches.product_id = products.id), 0) <= products.min_stock) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END) AS is_low,
+             (CASE ((COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) <= products.min_stock) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END) AS is_low,
              (CASE WHEN (((CASE (products.trade_price > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN ROUND(CAST((CAST(((products.trade_price - products.cost_price) * 100) AS DOUBLE PRECISION) / products.trade_price) AS NUMERIC), 2) ELSE 0 END) AS margin_percent,
-             (COALESCE((SELECT SUM(batches.quantity) FROM batches WHERE batches.product_id = products.id), 0) * products.trade_price) AS retail_value,
-             COALESCE((SELECT SUM(batches.quantity) FROM batches WHERE batches.product_id = products.id), 0) AS stock,
-             (COALESCE((SELECT SUM(batches.quantity) FROM batches WHERE batches.product_id = products.id), 0) * products.cost_price) AS stock_value,
+             ((COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) * products.trade_price) AS retail_value,
+             (COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) AS stock,
+             ((COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) * products.cost_price) AS stock_value,
              (SELECT product_categories.name FROM product_categories WHERE product_categories.id = products.category_id) AS category_label,
              (SELECT dosage_forms.name FROM dosage_forms WHERE dosage_forms.id = products.dosage_form_id) AS dosage_form_label,
              (SELECT suppliers.name FROM suppliers WHERE suppliers.id = products.supplier_id) AS supplier_label
       FROM products
-      WHERE ((((CASE (((products.active) <> 0) AND ((((CASE (COALESCE((SELECT SUM(batches.quantity) FROM batches WHERE batches.product_id = products.id), 0) <= products.min_stock) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END))) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0))%FIRED%
+      WHERE ((((CASE (((products.active) <> 0) AND ((((CASE ((COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) <= products.min_stock) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END))) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0))%FIRED%
       ORDER BY id
       LIMIT 200
     `,
@@ -232,6 +231,7 @@ const WATCHES = [
              note,
              order_no,
              payment_type,
+             posted_cost,
              posted_total,
              special_discount,
              status,

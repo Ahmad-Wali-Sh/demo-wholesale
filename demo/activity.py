@@ -11,10 +11,10 @@ the owner first sets up the masterfile - towns, areas, salesmen, bookers,
 suppliers (some with an opening payable), products and pharmacies (some
 with an opening receivable) - and opens the cash boxes. Then, day by day:
 the owner buys stock from importers in afghanis, dollars and rupees (each
-line a batch with its expiry), the manager takes the bookers' orders and
+line its batch number and expiry for the record), the manager takes the bookers' orders and
 invoices them (credit, some cash), the accountant collects from pharmacies,
 pays suppliers and books expenses, and now and then something comes back.
-Every write goes through the API with the right person's login, so batches,
+Every write goes through the API with the right person's login, so stock moves,
 stock, ledgers, the cash book and the journal move exactly as in real use.
 
 Documents carry their own dates, so the ledgers and the cash book land on
@@ -399,7 +399,7 @@ if lines:
     l = lines[0]
     r = create("/sale_returns", {"customer_id": inv["customer_id"], "sale_invoice_id": inv["id"], "return_date": day(5),
                                  "salesman_id": inv["salesman_id"], "currency": "AFN", "exchange_rate": 1, "reason": "damage",
-                                 "sale_return_lines": [{"product_id": l["product_id"], "batch_id": l["batch_id"],
+                                 "sale_return_lines": [{"product_id": l["product_id"],
                                                         "units": max(l["units"] // 5, 1), "trade_price": l["trade_price"],
                                                         "line_reason": "Crushed cartons"}]})
     move("/sale_returns", r["id"], "posted")
@@ -411,9 +411,8 @@ r = create("/purchase_returns", {"supplier_id": suppliers["Kabul Medical Supplie
                                                             "cost_price": products["Ringer Lactate 500ml"]["cost"],
                                                             "line_reason": "Leaking bags"}]})
 move("/purchase_returns", r["id"], "posted")
-batch = next(b for b in rows("/batches") if b["product_id"] == products["Gauze Roll 10cm"]["id"] and b["quantity"] > 30)
 adj = create("/stock_adjustments", {"adjustment_date": day(11), "reason": "damage", "note": "Water damage in rack R3",
-                                    "stock_adjustment_lines": [{"product_id": products["Gauze Roll 10cm"]["id"], "batch_id": batch["id"],
+                                    "stock_adjustment_lines": [{"product_id": products["Gauze Roll 10cm"]["id"],
                                                                 "direction": "decrease", "units": 12,
                                                                 "cost_price": products["Gauze Roll 10cm"]["cost"]}]})
 move("/stock_adjustments", adj["id"], "posted")

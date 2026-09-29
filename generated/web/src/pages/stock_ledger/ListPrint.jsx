@@ -37,7 +37,6 @@ const SUMMARY = {
 const COLUMNS = [
   { key: "entry_date", labelKey: "stock_ledger.entry_date", label: "Entry Date", kind: "date", numeric: false },
   { key: "product_label", labelKey: "stock_ledger.product", label: "Product", kind: "string", numeric: false },
-  { key: "batch_label", labelKey: "stock_ledger.batch", label: "Batch", kind: "string", numeric: false },
   { key: "doc_type", labelKey: "stock_ledger.doc_type", label: "Doc Type", kind: "enum", numeric: false },
   { key: "doc_no", labelKey: "stock_ledger.doc_no", label: "Doc No", kind: "string", numeric: false },
   { key: "in_qty", labelKey: "stock_ledger.in_qty", label: "In Qty", kind: "int", numeric: true },
@@ -50,7 +49,6 @@ const COLUMNS = [
 
 const FILTERS = [
   { field: "product", labelKey: "stock_ledger.product", label: "Product", type: "select" },
-  { field: "batch", labelKey: "stock_ledger.batch", label: "Batch", type: "select" },
   { field: "doc_type", labelKey: "stock_ledger.doc_type", label: "Doc Type", type: "select" },
   { field: "entry_date", labelKey: "stock_ledger.entry_date", label: "Entry Date", type: "date_range" },
   { field: "doc_no", labelKey: "stock_ledger.doc_no", label: "Doc No", type: "contains" },

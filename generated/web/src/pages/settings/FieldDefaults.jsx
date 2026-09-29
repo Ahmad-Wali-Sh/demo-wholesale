@@ -24,21 +24,6 @@ const TABLES = [
     ],
   },
   {
-    name: "batches",
-    labelKey: "batches",
-    label: "Batches",
-    fields: [
-      { key: "batch_no", labelKey: "batches.batch_no", label: "Batch No", kind: "string" },
-      { key: "expiry_date", labelKey: "batches.expiry_date", label: "Expiry Date", kind: "date" },
-      { key: "quantity", labelKey: "batches.quantity", label: "Quantity", kind: "int" },
-      { key: "source_line", labelKey: "batches.source_line", label: "Source Line", kind: "int" },
-      { key: "cost_price", labelKey: "batches.cost_price", label: "Cost Price", kind: "decimal" },
-      { key: "received_on", labelKey: "batches.received_on", label: "Received On", kind: "date" },
-      { key: "note", labelKey: "batches.note", label: "Note", kind: "string" },
-      { key: "product_id", labelKey: "batches.product", label: "Product", kind: "relation", table: "products", targetLabel: "name" },
-    ],
-  },
-  {
     name: "bookers",
     labelKey: "bookers",
     label: "Bookers",
@@ -318,7 +303,6 @@ const TABLES = [
       { key: "line_reason", labelKey: "purchase_return_lines.line_reason", label: "Line Reason", kind: "string" },
       { key: "purchase_return_id", labelKey: "purchase_return_lines.purchase_return", label: "Purchase Return", kind: "relation", table: "purchase_returns", targetLabel: "return_no" },
       { key: "product_id", labelKey: "purchase_return_lines.product", label: "Product", kind: "relation", table: "products", targetLabel: "name" },
-      { key: "batch_id", labelKey: "purchase_return_lines.batch", label: "Batch", kind: "relation", table: "batches", targetLabel: "lot" },
     ],
   },
   {
@@ -363,7 +347,6 @@ const TABLES = [
       { key: "cost_price", labelKey: "sale_invoice_lines.cost_price", label: "Cost Price", kind: "decimal" },
       { key: "sale_invoice_id", labelKey: "sale_invoice_lines.sale_invoice", label: "Sale Invoice", kind: "relation", table: "sale_invoices", targetLabel: "invoice_no" },
       { key: "product_id", labelKey: "sale_invoice_lines.product", label: "Product", kind: "relation", table: "products", targetLabel: "name" },
-      { key: "batch_id", labelKey: "sale_invoice_lines.batch", label: "Batch", kind: "relation", table: "batches", targetLabel: "lot" },
     ],
   },
   {
@@ -380,6 +363,7 @@ const TABLES = [
       { key: "delivery_charges", labelKey: "sale_invoices.delivery_charges", label: "Delivery Charges", kind: "decimal" },
       { key: "order_no", labelKey: "sale_invoices.order_no", label: "Order No", kind: "string" },
       { key: "posted_total", labelKey: "sale_invoices.posted_total", label: "Posted Total", kind: "decimal" },
+      { key: "posted_cost", labelKey: "sale_invoices.posted_cost", label: "Posted Cost", kind: "decimal" },
       { key: "customer_id", labelKey: "sale_invoices.customer", label: "Customer", kind: "relation", table: "customers", targetLabel: "name" },
       { key: "salesman_id", labelKey: "sale_invoices.salesman", label: "Salesman", kind: "relation", table: "salesmen", targetLabel: "name" },
       { key: "booker_id", labelKey: "sale_invoices.booker", label: "Booker", kind: "relation", table: "bookers", targetLabel: "name" },
@@ -423,7 +407,6 @@ const TABLES = [
       { key: "restock", labelKey: "sale_return_lines.restock", label: "Restock", kind: "boolean" },
       { key: "sale_return_id", labelKey: "sale_return_lines.sale_return", label: "Sale Return", kind: "relation", table: "sale_returns", targetLabel: "return_no" },
       { key: "product_id", labelKey: "sale_return_lines.product", label: "Product", kind: "relation", table: "products", targetLabel: "name" },
-      { key: "batch_id", labelKey: "sale_return_lines.batch", label: "Batch", kind: "relation", table: "batches", targetLabel: "lot" },
     ],
   },
   {
@@ -436,6 +419,7 @@ const TABLES = [
       { key: "exchange_rate", labelKey: "sale_returns.exchange_rate", label: "Exchange Rate", kind: "decimal" },
       { key: "reason", labelKey: "sale_returns.reason", label: "Reason", kind: "enum", values: ["expiry", "damage", "wrong_supply", "over_supply", "quality", "customer_request", "other"] },
       { key: "posted_total", labelKey: "sale_returns.posted_total", label: "Posted Total", kind: "decimal" },
+      { key: "posted_cost", labelKey: "sale_returns.posted_cost", label: "Posted Cost", kind: "decimal" },
       { key: "customer_id", labelKey: "sale_returns.customer", label: "Customer", kind: "relation", table: "customers", targetLabel: "name" },
       { key: "sale_invoice_id", labelKey: "sale_returns.sale_invoice", label: "Sale Invoice", kind: "relation", table: "sale_invoices", targetLabel: "invoice_no" },
       { key: "salesman_id", labelKey: "sale_returns.salesman", label: "Salesman", kind: "relation", table: "salesmen", targetLabel: "name" },
@@ -468,7 +452,6 @@ const TABLES = [
       { key: "line_reason", labelKey: "stock_adjustment_lines.line_reason", label: "Line Reason", kind: "string" },
       { key: "stock_adjustment_id", labelKey: "stock_adjustment_lines.stock_adjustment", label: "Stock Adjustment", kind: "relation", table: "stock_adjustments", targetLabel: "adjustment_no" },
       { key: "product_id", labelKey: "stock_adjustment_lines.product", label: "Product", kind: "relation", table: "products", targetLabel: "name" },
-      { key: "batch_id", labelKey: "stock_adjustment_lines.batch", label: "Batch", kind: "relation", table: "batches", targetLabel: "lot" },
     ],
   },
   {
@@ -495,8 +478,8 @@ const TABLES = [
       { key: "in_qty", labelKey: "stock_ledger.in_qty", label: "In Qty", kind: "int" },
       { key: "out_qty", labelKey: "stock_ledger.out_qty", label: "Out Qty", kind: "int" },
       { key: "rate", labelKey: "stock_ledger.rate", label: "Rate", kind: "decimal" },
+      { key: "line_id", labelKey: "stock_ledger.line_id", label: "Line Id", kind: "int" },
       { key: "product_id", labelKey: "stock_ledger.product", label: "Product", kind: "relation", table: "products", targetLabel: "name" },
-      { key: "batch_id", labelKey: "stock_ledger.batch", label: "Batch", kind: "relation", table: "batches", targetLabel: "lot" },
     ],
   },
   {
@@ -587,7 +570,6 @@ const TABLES = [
 // Every list a default view may be saved for.
 const LISTS = [
   { name: "areas", labelKey: "areas", label: "Areas" },
-  { name: "batches", labelKey: "batches", label: "Batches" },
   { name: "bookers", labelKey: "bookers", label: "Bookers" },
   { name: "bricks", labelKey: "bricks", label: "Bricks" },
   { name: "cash_accounts", labelKey: "cash_accounts", label: "Cash Accounts" },

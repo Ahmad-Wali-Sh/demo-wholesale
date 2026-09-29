@@ -35,7 +35,6 @@ const SUMMARY = {
 const COLUMNS = [
   { key: "sale_return_label", labelKey: "sale_return_lines.sale_return", label: "Sale Return", kind: "string", numeric: false },
   { key: "product_label", labelKey: "sale_return_lines.product", label: "Product", kind: "string", numeric: false },
-  { key: "batch_label", labelKey: "sale_return_lines.batch", label: "Batch", kind: "string", numeric: false },
   { key: "units", labelKey: "sale_return_lines.units", label: "Units", kind: "int", numeric: true },
   { key: "trade_price", labelKey: "sale_return_lines.trade_price", label: "Trade Price", kind: "decimal", numeric: true },
   { key: "line_total", labelKey: "sale_return_lines.line_total", label: "Line Total", kind: "decimal", numeric: true },
@@ -47,7 +46,6 @@ const COLUMNS = [
 const FILTERS = [
   { field: "sale_return", labelKey: "sale_return_lines.sale_return", label: "Sale Return", type: "select" },
   { field: "product", labelKey: "sale_return_lines.product", label: "Product", type: "select" },
-  { field: "batch", labelKey: "sale_return_lines.batch", label: "Batch", type: "select" },
   { field: "restock", labelKey: "sale_return_lines.restock", label: "Restock", type: "boolean" },
 ];
 

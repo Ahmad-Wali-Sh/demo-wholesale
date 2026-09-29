@@ -47,7 +47,7 @@ const COLUMNS = [
 const FILTERS = [
   { field: "customer", labelKey: "sale_returns.customer", label: "Customer", type: "select" },
   { field: "salesman", labelKey: "sale_returns.salesman", label: "Salesman", type: "select" },
-  { field: "status", labelKey: "sale_returns.status", label: "Status", type: "select" },
+  { field: "status", labelKey: "sale_returns.status", label: "Status", type: "multiselect" },
   { field: "reason", labelKey: "sale_returns.reason", label: "Reason", type: "select" },
   { field: "currency", labelKey: "sale_returns.currency", label: "Currency", type: "select" },
   { field: "return_date", labelKey: "sale_returns.return_date", label: "Return Date", type: "date_range" },

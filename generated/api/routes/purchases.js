@@ -15,6 +15,7 @@ const {
   filterKeys,
   Forbidden,
   present,
+  listValue,
   numberValue,
   stringValue,
 } = require('../list.js');
@@ -164,20 +165,7 @@ const PURCHASE_LINES_WRITABLE = ["batch_no", "bonus_units", "cartons", "cost_pri
 const PURCHASE_LINES_COMPANY = ["company_id"];
 const PURCHASE_LINES_CONVERTED = ["cost_price_base"];
 const PURCHASE_LINES_PACKED = ["units"];
-const PURCHASE_LINES_SELECT = ["id", "batch_no", "bonus_units", "cartons", "cost_price", "cost_price_base", "discount_percent", "expiry_date", "loose_units", "trade_price", "units", "company_id", "product_id", "purchase_id", "created_at", "updated_at", "(purchase_lines.bonus_units * purchase_lines.cost_price) AS bonus_value", "(purchase_lines.bonus_units * purchase_lines.cost_price_base) AS bonus_value_base", "(CAST(((purchase_lines.units * purchase_lines.cost_price) * purchase_lines.discount_percent) AS DOUBLE PRECISION) / 100) AS discount_amount", "(CAST(((purchase_lines.units * purchase_lines.cost_price_base) * purchase_lines.discount_percent) AS DOUBLE PRECISION) / 100) AS discount_amount_base", "((purchase_lines.units * purchase_lines.cost_price) * (1 - (CAST(purchase_lines.discount_percent AS DOUBLE PRECISION) / 100))) AS line_total", "((purchase_lines.units * purchase_lines.cost_price_base) * (1 - (CAST(purchase_lines.discount_percent AS DOUBLE PRECISION) / 100))) AS line_total_base", "(CASE WHEN (((CASE ((purchase_lines.units + purchase_lines.bonus_units) > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN ROUND(CAST((CAST(((purchase_lines.units * purchase_lines.cost_price_base) * (1 - (CAST(purchase_lines.discount_percent AS DOUBLE PRECISION) / 100))) AS DOUBLE PRECISION) / (purchase_lines.units + purchase_lines.bonus_units)) AS NUMERIC), 4) ELSE 0 END) AS net_unit_cost_base", "(purchase_lines.units + purchase_lines.bonus_units) AS received_units", "(SELECT products.name FROM products WHERE products.id = purchase_lines.product_id) AS product_label", "(SELECT purchases.purchase_no FROM purchases WHERE purchases.id = purchase_lines.purchase_id) AS purchase_label"];
-
-// The child's schema defaults. They reach SQLite through each column's
-// own DEFAULT clause either way; what they are needed for HERE is the
-// row a line's own actions read. A line saved without a discount left
-// `new.discount` undefined, and the posting rule that added it to the
-// amount got NaN.
-const PURCHASE_LINES_DEFAULTS = {
-  bonus_units: 0,
-  cartons: 0,
-  discount_percent: 0,
-  loose_units: 0,
-  trade_price: 0,
-};
+const PURCHASE_LINES_SELECT = ["id", "batch_no", "bonus_units", "cartons", "cost_price", "cost_price_base", "discount_percent", "expiry_date", "loose_units", "trade_price", "units", "company_id", "product_id", "purchase_id", "created_at", "updated_at", "(purchase_lines.bonus_units * purchase_lines.cost_price) AS bonus_value", "(purchase_lines.bonus_units * purchase_lines.cost_price_base) AS bonus_value_base", "CAST(ROUND(EXTRACT(EPOCH FROM (CAST(purchase_lines.expiry_date AS TIMESTAMP) - CAST(to_char(CURRENT_DATE, 'YYYY-MM-DD') AS TIMESTAMP))) / 86400) AS INTEGER) AS days_to_expiry", "(CAST(((purchase_lines.units * purchase_lines.cost_price) * purchase_lines.discount_percent) AS DOUBLE PRECISION) / 100) AS discount_amount", "(CAST(((purchase_lines.units * purchase_lines.cost_price_base) * purchase_lines.discount_percent) AS DOUBLE PRECISION) / 100) AS discount_amount_base", "((purchase_lines.units * purchase_lines.cost_price) * (1 - (CAST(purchase_lines.discount_percent AS DOUBLE PRECISION) / 100))) AS line_total", "((purchase_lines.units * purchase_lines.cost_price_base) * (1 - (CAST(purchase_lines.discount_percent AS DOUBLE PRECISION) / 100))) AS line_total_base", "(CASE WHEN (((CASE ((purchase_lines.units + purchase_lines.bonus_units) > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN ROUND(CAST((CAST(((purchase_lines.units * purchase_lines.cost_price_base) * (1 - (CAST(purchase_lines.discount_percent AS DOUBLE PRECISION) / 100))) AS DOUBLE PRECISION) / (purchase_lines.units + purchase_lines.bonus_units)) AS NUMERIC), 4) ELSE 0 END) AS net_unit_cost_base", "(purchase_lines.units + purchase_lines.bonus_units) AS received_units", "(SELECT products.name FROM products WHERE products.id = purchase_lines.product_id) AS product_label", "(SELECT purchases.purchase_no FROM purchases WHERE purchases.id = purchase_lines.purchase_id) AS purchase_label"];
 
 function readLines(body) {
   const raw = body["purchase_lines"];
@@ -288,9 +276,6 @@ async function insertLine(parentId, line, postUser, postCompany) {
   }
   await applyConversions(body, parentId);
   await applyPacking(body);
-  for (const [column, value] of Object.entries(PURCHASE_LINES_DEFAULTS)) {
-    if (body[column] === undefined || body[column] === null) body[column] = value;
-  }
 
   const fields = PURCHASE_LINES_WRITABLE.filter((c) => body[c] !== undefined)
     .concat(PURCHASE_LINES_CONVERTED.filter((c) => body[c] !== undefined))
@@ -300,21 +285,7 @@ async function insertLine(parentId, line, postUser, postCompany) {
   const placeholders = fields.map(() => '?').join(', ');
   const values = fields.map((c) => toSQLite(body[c]));
 
-  const newRow = body;
-  const purchase = newRow?.purchase_id == null ? null : await db.get('SELECT * FROM purchases WHERE id = ?', [newRow.purchase_id]);
-
   const info = await db.run(`INSERT INTO purchase_lines (${fields.join(', ')}) VALUES (${placeholders})`, values);
-  // The line now has an id, and its own actions are entitled to it -
-  // the same rule the standalone create route follows. A line that
-  // copies a cost onto itself, or writes a register entry naming the
-  // line that caused it, addresses no row at all without this.
-  newRow.id = info.lastInsertRowid;
-      // `as:` - the row this step created, kept by id so a later step
-      // can point at it. Only the id: the rest of the row is what this
-      // step's own `set:` already said.
-      const batch = { id: (await db.run("INSERT INTO batches (batch_no, cost_price, expiry_date, note, product_id, quantity, received_on, source_line, company_id) VALUES (CAST(? AS TEXT), CAST(? AS DOUBLE PRECISION), CAST(? AS TEXT), (COALESCE(CAST('From ' AS TEXT), '') || COALESCE(CAST(CAST(? AS TEXT) AS TEXT), '')), CAST(? AS INTEGER), (CAST(? AS INTEGER) + CAST(? AS INTEGER)), CAST(? AS TEXT), CAST(? AS INTEGER), ?)", [newRow.batch_no, newRow.cost_price_base, newRow.expiry_date, need(purchase, "purchase_lines", "purchase").purchase_no, newRow.product_id, newRow.units, newRow.bonus_units, need(purchase, "purchase_lines", "purchase").purchase_date, newRow.id, newRow.company_id])).lastInsertRowid };
-      await db.run("INSERT INTO stock_ledger (batch_id, doc_no, doc_type, entry_date, in_qty, memo, out_qty, product_id, rate, company_id) VALUES (CAST(? AS INTEGER), CAST(? AS TEXT), 'purchase', CAST(? AS TEXT), (CAST(? AS INTEGER) + CAST(? AS INTEGER)), (COALESCE(CAST('Purchase ' AS TEXT), '') || COALESCE(CAST(CAST(? AS TEXT) AS TEXT), '')), 0, CAST(? AS INTEGER), CAST(? AS DOUBLE PRECISION), ?)", [batch.id, need(purchase, "purchase_lines", "purchase").purchase_no, need(purchase, "purchase_lines", "purchase").purchase_date, newRow.units, newRow.bonus_units, need(purchase, "purchase_lines", "purchase").purchase_no, newRow.product_id, newRow.cost_price_base, newRow.company_id]);
-      await db.run("UPDATE products SET cost_price = (CASE WHEN (((CASE (CAST(? AS DOUBLE PRECISION) > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN CAST(? AS DOUBLE PRECISION) ELSE cost_price END), trade_price = (CASE WHEN (((CASE (CAST(? AS DOUBLE PRECISION) > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN CAST(? AS DOUBLE PRECISION) ELSE trade_price END) WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [newRow.cost_price_base, newRow.cost_price_base, newRow.trade_price, newRow.trade_price, newRow.product_id]);
   return info;
 }
 
@@ -336,19 +307,13 @@ async function updateLine(oldRow, line, postUser, postCompany) {
     .concat(PURCHASE_LINES_PACKED.filter((c) => body[c] !== undefined));
   if (fields.length === 0) return;
 
-  const newRow = { ...oldRow, ...body };
-
   const assignments = fields.map((c) => `${c} = ?`).join(', ');
   const values = fields.map((c) => toSQLite(body[c]));
   await db.run(`UPDATE purchase_lines SET ${assignments} WHERE id = ?`, [...values, oldRow.id]);
-      await db.run("UPDATE batches SET batch_no = CAST(? AS TEXT), expiry_date = CAST(? AS TEXT), product_id = CAST(? AS INTEGER), quantity = ((((quantity - CAST(? AS INTEGER)) - CAST(? AS INTEGER)) + CAST(? AS INTEGER)) + CAST(? AS INTEGER)) WHERE (((CASE (source_line = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [newRow.batch_no, newRow.expiry_date, newRow.product_id, oldRow.units, oldRow.bonus_units, newRow.units, newRow.bonus_units, newRow.id]);
 }
 
 async function deleteLine(oldRow, postUser, postCompany) {
-  const purchase = oldRow?.purchase_id == null ? null : await db.get('SELECT * FROM purchases WHERE id = ?', [oldRow.purchase_id]);
   await db.run(`DELETE FROM purchase_lines WHERE id = ?`, [oldRow.id]);
-      await db.run("UPDATE batches SET quantity = ((quantity - CAST(? AS INTEGER)) - CAST(? AS INTEGER)) WHERE (((CASE (source_line = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [oldRow.units, oldRow.bonus_units, oldRow.id]);
-      await db.run("INSERT INTO stock_ledger (doc_no, doc_type, entry_date, in_qty, memo, out_qty, product_id, rate, company_id) VALUES (CAST(? AS TEXT), 'adjustment', to_char(CURRENT_DATE, 'YYYY-MM-DD'), 0, 'Purchase line removed', (CAST(? AS INTEGER) + CAST(? AS INTEGER)), CAST(? AS INTEGER), CAST(? AS DOUBLE PRECISION), ?)", [need(purchase, "purchase_lines", "purchase").purchase_no, oldRow.units, oldRow.bonus_units, oldRow.product_id, oldRow.cost_price_base, oldRow.company_id]);
 }
 
 // syncLines reconciles a document's lines with the array the client sent.
@@ -436,9 +401,10 @@ function buildListQuery(req, level) {
       where.push('supplier_id = ?');
       whereParams.push(numberValue(f['supplier'], 'supplier'));
     }
-    if (present(f['status'])) {
-      where.push('status = ?');
-      whereParams.push(stringValue(f['status'], 'status'));
+    if (present(f['status']?.in)) {
+      const values = listValue(f['status'].in, 'status').map((v) => stringValue(v, 'status'));
+      where.push(`status IN (${values.map(() => '?').join(', ')})`);
+      whereParams.push(...values);
     }
     if (present(f['currency'])) {
       where.push('currency = ?');
@@ -645,6 +611,8 @@ router.get('/:id', async (req, res) => {
 // The states in which a purchases record is finished: moved on by a
 // transition, never edited or deleted.
 const LOCKED = ["posted", "cancelled"];
+// Locked states in which the record may still be deleted, never edited.
+const DELETABLE = ["cancelled"];
 
 // lockedState returns the record's state when it is a locked one.
 async function lockedState(id) {
@@ -833,8 +801,51 @@ router.put('/:id', async (req, res) => {
       // rejects unwinds this read along with everything else.
       newRow = await db.get(`${SELECT_SQL} WHERE id = ?`, [oldRow.id]);
       if (((newRow.status === "posted") && (oldRow.status !== "posted"))) await db.run("UPDATE purchases SET posted_total = CAST(? AS DOUBLE PRECISION) WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [newRow.net_total_base, newRow.id]);
+      // `each:` - once per line of the document, every step for one line
+      // before the next line, so the second line of a product sees what
+      // the first one did.
+      if ((((newRow.status === "posted") && (oldRow.status !== "posted")))) {
+        for (const line of await selectLines(newRow.id)) {
+          if (((newRow.status === "posted") && (oldRow.status !== "posted"))) {
+            const line__product = line.product_id == null ? null : await db.get("SELECT id, active, barcode, code, cost_price, generic_name, min_stock, name, narcotic, pack_size, photo, rack_no, retail_price, strength, trade_price, units_per_carton, company_id, category_id, dosage_form_id, supplier_id, created_at, updated_at, (CASE ((COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) <= products.min_stock) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END) AS is_low, (CASE WHEN (((CASE (products.trade_price > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN ROUND(CAST((CAST(((products.trade_price - products.cost_price) * 100) AS DOUBLE PRECISION) / products.trade_price) AS NUMERIC), 2) ELSE 0 END) AS margin_percent, ((COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) * products.trade_price) AS retail_value, (COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) AS stock, ((COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) * products.cost_price) AS stock_value, (SELECT product_categories.name FROM product_categories WHERE product_categories.id = products.category_id) AS category_label, (SELECT dosage_forms.name FROM dosage_forms WHERE dosage_forms.id = products.dosage_form_id) AS dosage_form_label, (SELECT suppliers.name FROM suppliers WHERE suppliers.id = products.supplier_id) AS supplier_label FROM products WHERE id = ?", [line.product_id]);
+            await db.run("UPDATE products SET cost_price = (CASE WHEN (((CASE ((CAST(? AS DOUBLE PRECISION) + CAST(? AS INTEGER)) > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN ROUND(CAST((CAST(((CAST(? AS DOUBLE PRECISION) * cost_price) + CAST(? AS DOUBLE PRECISION)) AS DOUBLE PRECISION) / (CAST(? AS DOUBLE PRECISION) + CAST(? AS INTEGER))) AS NUMERIC), 4) ELSE cost_price END) WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [need(line__product, "purchases", "line.product").stock, need(line, "purchases", "line").received_units, need(line__product, "purchases", "line.product").stock, need(line, "purchases", "line").line_total_base, need(line__product, "purchases", "line.product").stock, need(line, "purchases", "line").received_units, need(line, "purchases", "line").product_id]);
+          }
+          if (((newRow.status === "posted") && (oldRow.status !== "posted"))) {
+            await db.run("UPDATE products SET trade_price = CAST(? AS DOUBLE PRECISION) WHERE (((CASE ((((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (CAST(? AS DOUBLE PRECISION) > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [need(line, "purchases", "line").trade_price, need(line, "purchases", "line").product_id, need(line, "purchases", "line").trade_price]);
+          }
+          if (((newRow.status === "posted") && (oldRow.status !== "posted"))) {
+            await db.run("INSERT INTO stock_ledger (doc_no, doc_type, entry_date, in_qty, line_id, memo, out_qty, product_id, rate, company_id) VALUES (CAST(? AS TEXT), 'purchase', CAST(? AS TEXT), CAST(? AS INTEGER), CAST(? AS INTEGER), (COALESCE(CAST('Purchase ' AS TEXT), '') || COALESCE(CAST(CAST(? AS TEXT) AS TEXT), '')), 0, CAST(? AS INTEGER), CAST(? AS DOUBLE PRECISION), ?)", [newRow.purchase_no, newRow.purchase_date, need(line, "purchases", "line").received_units, need(line, "purchases", "line").id, newRow.purchase_no, need(line, "purchases", "line").product_id, need(line, "purchases", "line").net_unit_cost_base, newRow.company_id]);
+          }
+        }
+        // What the lines hold changed; `new` is read again for the steps
+        // and postings below.
+        newRow = await db.get(`${SELECT_SQL} WHERE id = ?`, [newRow.id]);
+      }
       if (((newRow.status === "posted") && (oldRow.status !== "posted"))) await db.run("INSERT INTO supplier_ledger (credit, debit, doc_no, doc_type, entry_date, memo, supplier_id, company_id) VALUES (CAST(? AS DOUBLE PRECISION), 0, CAST(? AS TEXT), 'purchase', CAST(? AS TEXT), (COALESCE(CAST('Purchase ' AS TEXT), '') || COALESCE(CAST(CAST(? AS TEXT) AS TEXT), '')), CAST(? AS INTEGER), ?)", [newRow.net_total_base, newRow.purchase_no, newRow.purchase_date, newRow.purchase_no, newRow.supplier_id, newRow.company_id]);
-      if (((newRow.status === "cancelled") && (oldRow.status === "posted"))) await db.run("INSERT INTO supplier_ledger (credit, debit, doc_no, doc_type, entry_date, memo, supplier_id, company_id) VALUES (0, CAST(? AS DOUBLE PRECISION), CAST(? AS TEXT), 'adjustment', to_char(CURRENT_DATE, 'YYYY-MM-DD'), (COALESCE(CAST('Cancelled purchase ' AS TEXT), '') || COALESCE(CAST(CAST(? AS TEXT) AS TEXT), '')), CAST(? AS INTEGER), ?)", [oldRow.posted_total, newRow.purchase_no, newRow.purchase_no, newRow.supplier_id, newRow.company_id]);
+      // `each:` - once per line of the document, every step for one line
+      // before the next line, so the second line of a product sees what
+      // the first one did.
+      if ((((newRow.status === "cancelled") && (oldRow.status === "posted")))) {
+        for (const line of await selectLines(newRow.id)) {
+          if (((newRow.status === "cancelled") && (oldRow.status === "posted"))) {
+            const line__product = line.product_id == null ? null : await db.get("SELECT id, active, barcode, code, cost_price, generic_name, min_stock, name, narcotic, pack_size, photo, rack_no, retail_price, strength, trade_price, units_per_carton, company_id, category_id, dosage_form_id, supplier_id, created_at, updated_at, (CASE ((COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) <= products.min_stock) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END) AS is_low, (CASE WHEN (((CASE (products.trade_price > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN ROUND(CAST((CAST(((products.trade_price - products.cost_price) * 100) AS DOUBLE PRECISION) / products.trade_price) AS NUMERIC), 2) ELSE 0 END) AS margin_percent, ((COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) * products.trade_price) AS retail_value, (COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) AS stock, ((COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) * products.cost_price) AS stock_value, (SELECT product_categories.name FROM product_categories WHERE product_categories.id = products.category_id) AS category_label, (SELECT dosage_forms.name FROM dosage_forms WHERE dosage_forms.id = products.dosage_form_id) AS dosage_form_label, (SELECT suppliers.name FROM suppliers WHERE suppliers.id = products.supplier_id) AS supplier_label FROM products WHERE id = ?", [line.product_id]);
+            if (!((need(line__product, "purchases", "line.product").stock >= need(line, "purchases", "line").received_units))) {
+              throw new Error(String((need(line__product, "purchases", "line.product").name) ?? '') + ": only " + String((need(line__product, "purchases", "line.product").stock) ?? '') + " left in stock and this purchase brought in " + String((need(line, "purchases", "line").received_units) ?? '') + " - the rest is already sold. Return or cancel those sales first.");
+            }
+          }
+          if (((newRow.status === "cancelled") && (oldRow.status === "posted"))) {
+            const line__product = line.product_id == null ? null : await db.get("SELECT id, active, barcode, code, cost_price, generic_name, min_stock, name, narcotic, pack_size, photo, rack_no, retail_price, strength, trade_price, units_per_carton, company_id, category_id, dosage_form_id, supplier_id, created_at, updated_at, (CASE ((COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) <= products.min_stock) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END) AS is_low, (CASE WHEN (((CASE (products.trade_price > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN ROUND(CAST((CAST(((products.trade_price - products.cost_price) * 100) AS DOUBLE PRECISION) / products.trade_price) AS NUMERIC), 2) ELSE 0 END) AS margin_percent, ((COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) * products.trade_price) AS retail_value, (COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) AS stock, ((COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) * products.cost_price) AS stock_value, (SELECT product_categories.name FROM product_categories WHERE product_categories.id = products.category_id) AS category_label, (SELECT dosage_forms.name FROM dosage_forms WHERE dosage_forms.id = products.dosage_form_id) AS dosage_form_label, (SELECT suppliers.name FROM suppliers WHERE suppliers.id = products.supplier_id) AS supplier_label FROM products WHERE id = ?", [line.product_id]);
+            await db.run("UPDATE products SET cost_price = (CASE WHEN (((CASE ((((CASE ((CAST(? AS DOUBLE PRECISION) - CAST(? AS INTEGER)) > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (((CAST(? AS DOUBLE PRECISION) * cost_price) - CAST(? AS DOUBLE PRECISION)) > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN ROUND(CAST((CAST(((CAST(? AS DOUBLE PRECISION) * cost_price) - CAST(? AS DOUBLE PRECISION)) AS DOUBLE PRECISION) / (CAST(? AS DOUBLE PRECISION) - CAST(? AS INTEGER))) AS NUMERIC), 4) ELSE cost_price END) WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [need(line__product, "purchases", "line.product").stock, need(line, "purchases", "line").received_units, need(line__product, "purchases", "line.product").stock, need(line, "purchases", "line").line_total_base, need(line__product, "purchases", "line.product").stock, need(line, "purchases", "line").line_total_base, need(line__product, "purchases", "line.product").stock, need(line, "purchases", "line").received_units, need(line, "purchases", "line").product_id]);
+          }
+          if (((newRow.status === "cancelled") && (oldRow.status === "posted"))) {
+            await db.run("DELETE FROM stock_ledger WHERE (((CASE ((((CASE (doc_type = 'purchase') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (line_id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [need(line, "purchases", "line").id]);
+          }
+        }
+        // What the lines hold changed; `new` is read again for the steps
+        // and postings below.
+        newRow = await db.get(`${SELECT_SQL} WHERE id = ?`, [newRow.id]);
+      }
+      if (((newRow.status === "cancelled") && (oldRow.status === "posted"))) await db.run("DELETE FROM supplier_ledger WHERE (((CASE ((((CASE ((((CASE (supplier_id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (doc_type = 'purchase') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (doc_no = CAST(? AS TEXT)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [newRow.supplier_id, newRow.purchase_no]);
       if (((newRow.status === "posted") && (oldRow.status !== "posted"))) await postEntry({
         memo: ["Purchase ", newRow.purchase_no, " - ", need(supplier, "purchases", "supplier").name].join(''),
         sourceTable: "purchases",
@@ -897,7 +908,7 @@ router.delete('/:id', async (req, res) => {
   if (level === 'false') return res.status(403).json({ error: 'forbidden' });
   {
     const state = await lockedState(req.params.id);
-    if (state) return res.status(409).json({ error: `this purchase is ${state.replace(/_/g, ' ')}; it can no longer be deleted` });
+    if (state && !DELETABLE.includes(state)) return res.status(409).json({ error: `this purchase is ${state.replace(/_/g, ' ')}; it can no longer be deleted` });
   }
   const postUser = req.user;
   const postCompany = req.company ? req.company.id : null;
@@ -1037,8 +1048,51 @@ router.post('/:id/transition', async (req, res) => {
       // Inside the transaction: what they see is what will be committed.
       newRow = await db.get(`${SELECT_SQL} WHERE id = ?`, [req.params.id]);
       if (((newRow.status === "posted") && (oldRow.status !== "posted"))) await db.run("UPDATE purchases SET posted_total = CAST(? AS DOUBLE PRECISION) WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [newRow.net_total_base, newRow.id]);
+      // `each:` - once per line of the document, every step for one line
+      // before the next line, so the second line of a product sees what
+      // the first one did.
+      if ((((newRow.status === "posted") && (oldRow.status !== "posted")))) {
+        for (const line of await selectLines(newRow.id)) {
+          if (((newRow.status === "posted") && (oldRow.status !== "posted"))) {
+            const line__product = line.product_id == null ? null : await db.get("SELECT id, active, barcode, code, cost_price, generic_name, min_stock, name, narcotic, pack_size, photo, rack_no, retail_price, strength, trade_price, units_per_carton, company_id, category_id, dosage_form_id, supplier_id, created_at, updated_at, (CASE ((COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) <= products.min_stock) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END) AS is_low, (CASE WHEN (((CASE (products.trade_price > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN ROUND(CAST((CAST(((products.trade_price - products.cost_price) * 100) AS DOUBLE PRECISION) / products.trade_price) AS NUMERIC), 2) ELSE 0 END) AS margin_percent, ((COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) * products.trade_price) AS retail_value, (COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) AS stock, ((COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) * products.cost_price) AS stock_value, (SELECT product_categories.name FROM product_categories WHERE product_categories.id = products.category_id) AS category_label, (SELECT dosage_forms.name FROM dosage_forms WHERE dosage_forms.id = products.dosage_form_id) AS dosage_form_label, (SELECT suppliers.name FROM suppliers WHERE suppliers.id = products.supplier_id) AS supplier_label FROM products WHERE id = ?", [line.product_id]);
+            await db.run("UPDATE products SET cost_price = (CASE WHEN (((CASE ((CAST(? AS DOUBLE PRECISION) + CAST(? AS INTEGER)) > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN ROUND(CAST((CAST(((CAST(? AS DOUBLE PRECISION) * cost_price) + CAST(? AS DOUBLE PRECISION)) AS DOUBLE PRECISION) / (CAST(? AS DOUBLE PRECISION) + CAST(? AS INTEGER))) AS NUMERIC), 4) ELSE cost_price END) WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [need(line__product, "purchases", "line.product").stock, need(line, "purchases", "line").received_units, need(line__product, "purchases", "line.product").stock, need(line, "purchases", "line").line_total_base, need(line__product, "purchases", "line.product").stock, need(line, "purchases", "line").received_units, need(line, "purchases", "line").product_id]);
+          }
+          if (((newRow.status === "posted") && (oldRow.status !== "posted"))) {
+            await db.run("UPDATE products SET trade_price = CAST(? AS DOUBLE PRECISION) WHERE (((CASE ((((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (CAST(? AS DOUBLE PRECISION) > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [need(line, "purchases", "line").trade_price, need(line, "purchases", "line").product_id, need(line, "purchases", "line").trade_price]);
+          }
+          if (((newRow.status === "posted") && (oldRow.status !== "posted"))) {
+            await db.run("INSERT INTO stock_ledger (doc_no, doc_type, entry_date, in_qty, line_id, memo, out_qty, product_id, rate, company_id) VALUES (CAST(? AS TEXT), 'purchase', CAST(? AS TEXT), CAST(? AS INTEGER), CAST(? AS INTEGER), (COALESCE(CAST('Purchase ' AS TEXT), '') || COALESCE(CAST(CAST(? AS TEXT) AS TEXT), '')), 0, CAST(? AS INTEGER), CAST(? AS DOUBLE PRECISION), ?)", [newRow.purchase_no, newRow.purchase_date, need(line, "purchases", "line").received_units, need(line, "purchases", "line").id, newRow.purchase_no, need(line, "purchases", "line").product_id, need(line, "purchases", "line").net_unit_cost_base, newRow.company_id]);
+          }
+        }
+        // What the lines hold changed; `new` is read again for the steps
+        // and postings below.
+        newRow = await db.get(`${SELECT_SQL} WHERE id = ?`, [newRow.id]);
+      }
       if (((newRow.status === "posted") && (oldRow.status !== "posted"))) await db.run("INSERT INTO supplier_ledger (credit, debit, doc_no, doc_type, entry_date, memo, supplier_id, company_id) VALUES (CAST(? AS DOUBLE PRECISION), 0, CAST(? AS TEXT), 'purchase', CAST(? AS TEXT), (COALESCE(CAST('Purchase ' AS TEXT), '') || COALESCE(CAST(CAST(? AS TEXT) AS TEXT), '')), CAST(? AS INTEGER), ?)", [newRow.net_total_base, newRow.purchase_no, newRow.purchase_date, newRow.purchase_no, newRow.supplier_id, newRow.company_id]);
-      if (((newRow.status === "cancelled") && (oldRow.status === "posted"))) await db.run("INSERT INTO supplier_ledger (credit, debit, doc_no, doc_type, entry_date, memo, supplier_id, company_id) VALUES (0, CAST(? AS DOUBLE PRECISION), CAST(? AS TEXT), 'adjustment', to_char(CURRENT_DATE, 'YYYY-MM-DD'), (COALESCE(CAST('Cancelled purchase ' AS TEXT), '') || COALESCE(CAST(CAST(? AS TEXT) AS TEXT), '')), CAST(? AS INTEGER), ?)", [oldRow.posted_total, newRow.purchase_no, newRow.purchase_no, newRow.supplier_id, newRow.company_id]);
+      // `each:` - once per line of the document, every step for one line
+      // before the next line, so the second line of a product sees what
+      // the first one did.
+      if ((((newRow.status === "cancelled") && (oldRow.status === "posted")))) {
+        for (const line of await selectLines(newRow.id)) {
+          if (((newRow.status === "cancelled") && (oldRow.status === "posted"))) {
+            const line__product = line.product_id == null ? null : await db.get("SELECT id, active, barcode, code, cost_price, generic_name, min_stock, name, narcotic, pack_size, photo, rack_no, retail_price, strength, trade_price, units_per_carton, company_id, category_id, dosage_form_id, supplier_id, created_at, updated_at, (CASE ((COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) <= products.min_stock) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END) AS is_low, (CASE WHEN (((CASE (products.trade_price > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN ROUND(CAST((CAST(((products.trade_price - products.cost_price) * 100) AS DOUBLE PRECISION) / products.trade_price) AS NUMERIC), 2) ELSE 0 END) AS margin_percent, ((COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) * products.trade_price) AS retail_value, (COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) AS stock, ((COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) * products.cost_price) AS stock_value, (SELECT product_categories.name FROM product_categories WHERE product_categories.id = products.category_id) AS category_label, (SELECT dosage_forms.name FROM dosage_forms WHERE dosage_forms.id = products.dosage_form_id) AS dosage_form_label, (SELECT suppliers.name FROM suppliers WHERE suppliers.id = products.supplier_id) AS supplier_label FROM products WHERE id = ?", [line.product_id]);
+            if (!((need(line__product, "purchases", "line.product").stock >= need(line, "purchases", "line").received_units))) {
+              throw new Error(String((need(line__product, "purchases", "line.product").name) ?? '') + ": only " + String((need(line__product, "purchases", "line.product").stock) ?? '') + " left in stock and this purchase brought in " + String((need(line, "purchases", "line").received_units) ?? '') + " - the rest is already sold. Return or cancel those sales first.");
+            }
+          }
+          if (((newRow.status === "cancelled") && (oldRow.status === "posted"))) {
+            const line__product = line.product_id == null ? null : await db.get("SELECT id, active, barcode, code, cost_price, generic_name, min_stock, name, narcotic, pack_size, photo, rack_no, retail_price, strength, trade_price, units_per_carton, company_id, category_id, dosage_form_id, supplier_id, created_at, updated_at, (CASE ((COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) <= products.min_stock) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END) AS is_low, (CASE WHEN (((CASE (products.trade_price > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN ROUND(CAST((CAST(((products.trade_price - products.cost_price) * 100) AS DOUBLE PRECISION) / products.trade_price) AS NUMERIC), 2) ELSE 0 END) AS margin_percent, ((COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) * products.trade_price) AS retail_value, (COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) AS stock, ((COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) * products.cost_price) AS stock_value, (SELECT product_categories.name FROM product_categories WHERE product_categories.id = products.category_id) AS category_label, (SELECT dosage_forms.name FROM dosage_forms WHERE dosage_forms.id = products.dosage_form_id) AS dosage_form_label, (SELECT suppliers.name FROM suppliers WHERE suppliers.id = products.supplier_id) AS supplier_label FROM products WHERE id = ?", [line.product_id]);
+            await db.run("UPDATE products SET cost_price = (CASE WHEN (((CASE ((((CASE ((CAST(? AS DOUBLE PRECISION) - CAST(? AS INTEGER)) > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (((CAST(? AS DOUBLE PRECISION) * cost_price) - CAST(? AS DOUBLE PRECISION)) > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN ROUND(CAST((CAST(((CAST(? AS DOUBLE PRECISION) * cost_price) - CAST(? AS DOUBLE PRECISION)) AS DOUBLE PRECISION) / (CAST(? AS DOUBLE PRECISION) - CAST(? AS INTEGER))) AS NUMERIC), 4) ELSE cost_price END) WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [need(line__product, "purchases", "line.product").stock, need(line, "purchases", "line").received_units, need(line__product, "purchases", "line.product").stock, need(line, "purchases", "line").line_total_base, need(line__product, "purchases", "line.product").stock, need(line, "purchases", "line").line_total_base, need(line__product, "purchases", "line.product").stock, need(line, "purchases", "line").received_units, need(line, "purchases", "line").product_id]);
+          }
+          if (((newRow.status === "cancelled") && (oldRow.status === "posted"))) {
+            await db.run("DELETE FROM stock_ledger WHERE (((CASE ((((CASE (doc_type = 'purchase') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (line_id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [need(line, "purchases", "line").id]);
+          }
+        }
+        // What the lines hold changed; `new` is read again for the steps
+        // and postings below.
+        newRow = await db.get(`${SELECT_SQL} WHERE id = ?`, [newRow.id]);
+      }
+      if (((newRow.status === "cancelled") && (oldRow.status === "posted"))) await db.run("DELETE FROM supplier_ledger WHERE (((CASE ((((CASE ((((CASE (supplier_id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (doc_type = 'purchase') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (doc_no = CAST(? AS TEXT)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [newRow.supplier_id, newRow.purchase_no]);
       if (((newRow.status === "posted") && (oldRow.status !== "posted"))) await postEntry({
         memo: ["Purchase ", newRow.purchase_no, " - ", need(supplier, "purchases", "supplier").name].join(''),
         sourceTable: "purchases",
@@ -1167,7 +1221,7 @@ router.post('/restore', async (req, res) => {
   res.json({ restored: await txn(), requested: ids.length });
 });
 
-const purchaseLinesColumns = ["id", "batch_no", "bonus_units", "cartons", "cost_price", "cost_price_base", "discount_percent", "expiry_date", "loose_units", "trade_price", "units", "company_id", "product_id", "purchase_id", "created_at", "updated_at", "(purchase_lines.bonus_units * purchase_lines.cost_price) AS bonus_value", "(purchase_lines.bonus_units * purchase_lines.cost_price_base) AS bonus_value_base", "(CAST(((purchase_lines.units * purchase_lines.cost_price) * purchase_lines.discount_percent) AS DOUBLE PRECISION) / 100) AS discount_amount", "(CAST(((purchase_lines.units * purchase_lines.cost_price_base) * purchase_lines.discount_percent) AS DOUBLE PRECISION) / 100) AS discount_amount_base", "((purchase_lines.units * purchase_lines.cost_price) * (1 - (CAST(purchase_lines.discount_percent AS DOUBLE PRECISION) / 100))) AS line_total", "((purchase_lines.units * purchase_lines.cost_price_base) * (1 - (CAST(purchase_lines.discount_percent AS DOUBLE PRECISION) / 100))) AS line_total_base", "(CASE WHEN (((CASE ((purchase_lines.units + purchase_lines.bonus_units) > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN ROUND(CAST((CAST(((purchase_lines.units * purchase_lines.cost_price_base) * (1 - (CAST(purchase_lines.discount_percent AS DOUBLE PRECISION) / 100))) AS DOUBLE PRECISION) / (purchase_lines.units + purchase_lines.bonus_units)) AS NUMERIC), 4) ELSE 0 END) AS net_unit_cost_base", "(purchase_lines.units + purchase_lines.bonus_units) AS received_units", "(SELECT products.name FROM products WHERE products.id = purchase_lines.product_id) AS product_label", "(SELECT purchases.purchase_no FROM purchases WHERE purchases.id = purchase_lines.purchase_id) AS purchase_label"];
+const purchaseLinesColumns = ["id", "batch_no", "bonus_units", "cartons", "cost_price", "cost_price_base", "discount_percent", "expiry_date", "loose_units", "trade_price", "units", "company_id", "product_id", "purchase_id", "created_at", "updated_at", "(purchase_lines.bonus_units * purchase_lines.cost_price) AS bonus_value", "(purchase_lines.bonus_units * purchase_lines.cost_price_base) AS bonus_value_base", "CAST(ROUND(EXTRACT(EPOCH FROM (CAST(purchase_lines.expiry_date AS TIMESTAMP) - CAST(to_char(CURRENT_DATE, 'YYYY-MM-DD') AS TIMESTAMP))) / 86400) AS INTEGER) AS days_to_expiry", "(CAST(((purchase_lines.units * purchase_lines.cost_price) * purchase_lines.discount_percent) AS DOUBLE PRECISION) / 100) AS discount_amount", "(CAST(((purchase_lines.units * purchase_lines.cost_price_base) * purchase_lines.discount_percent) AS DOUBLE PRECISION) / 100) AS discount_amount_base", "((purchase_lines.units * purchase_lines.cost_price) * (1 - (CAST(purchase_lines.discount_percent AS DOUBLE PRECISION) / 100))) AS line_total", "((purchase_lines.units * purchase_lines.cost_price_base) * (1 - (CAST(purchase_lines.discount_percent AS DOUBLE PRECISION) / 100))) AS line_total_base", "(CASE WHEN (((CASE ((purchase_lines.units + purchase_lines.bonus_units) > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN ROUND(CAST((CAST(((purchase_lines.units * purchase_lines.cost_price_base) * (1 - (CAST(purchase_lines.discount_percent AS DOUBLE PRECISION) / 100))) AS DOUBLE PRECISION) / (purchase_lines.units + purchase_lines.bonus_units)) AS NUMERIC), 4) ELSE 0 END) AS net_unit_cost_base", "(purchase_lines.units + purchase_lines.bonus_units) AS received_units", "(SELECT products.name FROM products WHERE products.id = purchase_lines.product_id) AS product_label", "(SELECT purchases.purchase_no FROM purchases WHERE purchases.id = purchase_lines.purchase_id) AS purchase_label"];
 
 // A document's lines are never paginated: you always need all of them.
 router.get('/:id/purchase_lines', async (req, res) => {

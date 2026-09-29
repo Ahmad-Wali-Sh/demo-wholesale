@@ -43,13 +43,11 @@ const COLUMNS = [
   { key: "line_total", labelKey: "sale_invoice_lines.line_total", label: "Line Total", kind: "decimal", numeric: true },
   { key: "line_total_base", labelKey: "sale_invoice_lines.line_total_base", label: "Line Total Base", kind: "decimal", numeric: true },
   { key: "line_profit", labelKey: "sale_invoice_lines.line_profit", label: "Line Profit", kind: "decimal", numeric: true },
-  { key: "batch_label", labelKey: "sale_invoice_lines.batch", label: "Batch", kind: "string", numeric: false },
 ];
 
 const FILTERS = [
   { field: "sale_invoice", labelKey: "sale_invoice_lines.sale_invoice", label: "Sale Invoice", type: "select" },
   { field: "product", labelKey: "sale_invoice_lines.product", label: "Product", type: "select" },
-  { field: "batch", labelKey: "sale_invoice_lines.batch", label: "Batch", type: "select" },
   { field: "units", labelKey: "sale_invoice_lines.units", label: "Units", type: "range" },
   { field: "discount_percent", labelKey: "sale_invoice_lines.discount_percent", label: "Discount Percent", type: "range" },
 ];

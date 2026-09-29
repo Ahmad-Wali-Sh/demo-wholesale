@@ -15,6 +15,7 @@ const {
   filterKeys,
   Forbidden,
   present,
+  listValue,
   numberValue,
   stringValue,
 } = require('../list.js');
@@ -39,8 +40,8 @@ function need(row, table, relation) {
 
 const router = express.Router();
 
-const SELECT_COLUMNS = ["id", "currency", "delivery_charges", "due_date", "exchange_rate", "invoice_date", "invoice_no", "note", "order_no", "payment_type", "posted_total", "special_discount", "status", "company_id", "booker_id", "customer_id", "sale_order_id", "salesman_id", "created_at", "updated_at", "COALESCE((SELECT SUM(((sale_invoice_lines.bonus_units * sale_invoice_lines.trade_price))) FROM sale_invoice_lines WHERE sale_invoice_lines.sale_invoice_id = sale_invoices.id), 0) AS bonus_value", "COALESCE((SELECT SUM(((sale_invoice_lines.bonus_units * sale_invoice_lines.trade_price_base))) FROM sale_invoice_lines WHERE sale_invoice_lines.sale_invoice_id = sale_invoices.id), 0) AS bonus_value_base", "COALESCE((SELECT SUM(((CAST(((sale_invoice_lines.units * sale_invoice_lines.trade_price) * sale_invoice_lines.discount_percent) AS DOUBLE PRECISION) / 100))) FROM sale_invoice_lines WHERE sale_invoice_lines.sale_invoice_id = sale_invoices.id), 0) AS discount_value", "COALESCE((SELECT SUM(((CAST(((sale_invoice_lines.units * sale_invoice_lines.trade_price_base) * sale_invoice_lines.discount_percent) AS DOUBLE PRECISION) / 100))) FROM sale_invoice_lines WHERE sale_invoice_lines.sale_invoice_id = sale_invoices.id), 0) AS discount_value_base", "COALESCE((SELECT SUM(((((sale_invoice_lines.units * sale_invoice_lines.trade_price_base) * (1 - (CAST(sale_invoice_lines.discount_percent AS DOUBLE PRECISION) / 100))) - ((sale_invoice_lines.units + sale_invoice_lines.bonus_units) * sale_invoice_lines.cost_price)))) FROM sale_invoice_lines WHERE sale_invoice_lines.sale_invoice_id = sale_invoices.id), 0) AS gross_profit", "COALESCE((SELECT SUM((((sale_invoice_lines.units * sale_invoice_lines.trade_price) * (1 - (CAST(sale_invoice_lines.discount_percent AS DOUBLE PRECISION) / 100))))) FROM sale_invoice_lines WHERE sale_invoice_lines.sale_invoice_id = sale_invoices.id), 0) AS gross_total", "(SELECT COUNT(*) FROM sale_invoice_lines WHERE sale_invoice_lines.sale_invoice_id = sale_invoices.id) AS item_count", "((COALESCE((SELECT SUM((((sale_invoice_lines.units * sale_invoice_lines.trade_price) * (1 - (CAST(sale_invoice_lines.discount_percent AS DOUBLE PRECISION) / 100))))) FROM sale_invoice_lines WHERE sale_invoice_lines.sale_invoice_id = sale_invoices.id), 0) - sale_invoices.special_discount) + sale_invoices.delivery_charges) AS net_total", "(((COALESCE((SELECT SUM((((sale_invoice_lines.units * sale_invoice_lines.trade_price) * (1 - (CAST(sale_invoice_lines.discount_percent AS DOUBLE PRECISION) / 100))))) FROM sale_invoice_lines WHERE sale_invoice_lines.sale_invoice_id = sale_invoices.id), 0) - sale_invoices.special_discount) + sale_invoices.delivery_charges) * sale_invoices.exchange_rate) AS net_total_base", "COALESCE((SELECT SUM(sale_invoice_lines.bonus_units) FROM sale_invoice_lines WHERE sale_invoice_lines.sale_invoice_id = sale_invoices.id), 0) AS total_bonus", "COALESCE((SELECT SUM((((sale_invoice_lines.units + sale_invoice_lines.bonus_units) * sale_invoice_lines.cost_price))) FROM sale_invoice_lines WHERE sale_invoice_lines.sale_invoice_id = sale_invoices.id), 0) AS total_cost", "COALESCE((SELECT SUM(sale_invoice_lines.units) FROM sale_invoice_lines WHERE sale_invoice_lines.sale_invoice_id = sale_invoices.id), 0) AS total_units", "(SELECT bookers.name FROM bookers WHERE bookers.id = sale_invoices.booker_id) AS booker_label", "(SELECT customers.name FROM customers WHERE customers.id = sale_invoices.customer_id) AS customer_label", "(SELECT sale_orders.order_no FROM sale_orders WHERE sale_orders.id = sale_invoices.sale_order_id) AS sale_order_label", "(SELECT salesmen.name FROM salesmen WHERE salesmen.id = sale_invoices.salesman_id) AS salesman_label"];
-const WRITABLE_COLUMNS = ["currency", "delivery_charges", "due_date", "exchange_rate", "invoice_date", "note", "order_no", "payment_type", "posted_total", "special_discount", "status", "booker_id", "customer_id", "sale_order_id", "salesman_id"];
+const SELECT_COLUMNS = ["id", "currency", "delivery_charges", "due_date", "exchange_rate", "invoice_date", "invoice_no", "note", "order_no", "payment_type", "posted_cost", "posted_total", "special_discount", "status", "company_id", "booker_id", "customer_id", "sale_order_id", "salesman_id", "created_at", "updated_at", "COALESCE((SELECT SUM(((sale_invoice_lines.bonus_units * sale_invoice_lines.trade_price))) FROM sale_invoice_lines WHERE sale_invoice_lines.sale_invoice_id = sale_invoices.id), 0) AS bonus_value", "COALESCE((SELECT SUM(((sale_invoice_lines.bonus_units * sale_invoice_lines.trade_price_base))) FROM sale_invoice_lines WHERE sale_invoice_lines.sale_invoice_id = sale_invoices.id), 0) AS bonus_value_base", "COALESCE((SELECT SUM(((CAST(((sale_invoice_lines.units * sale_invoice_lines.trade_price) * sale_invoice_lines.discount_percent) AS DOUBLE PRECISION) / 100))) FROM sale_invoice_lines WHERE sale_invoice_lines.sale_invoice_id = sale_invoices.id), 0) AS discount_value", "COALESCE((SELECT SUM(((CAST(((sale_invoice_lines.units * sale_invoice_lines.trade_price_base) * sale_invoice_lines.discount_percent) AS DOUBLE PRECISION) / 100))) FROM sale_invoice_lines WHERE sale_invoice_lines.sale_invoice_id = sale_invoices.id), 0) AS discount_value_base", "COALESCE((SELECT SUM(((((sale_invoice_lines.units * sale_invoice_lines.trade_price_base) * (1 - (CAST(sale_invoice_lines.discount_percent AS DOUBLE PRECISION) / 100))) - ((sale_invoice_lines.units + sale_invoice_lines.bonus_units) * sale_invoice_lines.cost_price)))) FROM sale_invoice_lines WHERE sale_invoice_lines.sale_invoice_id = sale_invoices.id), 0) AS gross_profit", "COALESCE((SELECT SUM((((sale_invoice_lines.units * sale_invoice_lines.trade_price) * (1 - (CAST(sale_invoice_lines.discount_percent AS DOUBLE PRECISION) / 100))))) FROM sale_invoice_lines WHERE sale_invoice_lines.sale_invoice_id = sale_invoices.id), 0) AS gross_total", "(SELECT COUNT(*) FROM sale_invoice_lines WHERE sale_invoice_lines.sale_invoice_id = sale_invoices.id) AS item_count", "((COALESCE((SELECT SUM((((sale_invoice_lines.units * sale_invoice_lines.trade_price) * (1 - (CAST(sale_invoice_lines.discount_percent AS DOUBLE PRECISION) / 100))))) FROM sale_invoice_lines WHERE sale_invoice_lines.sale_invoice_id = sale_invoices.id), 0) - sale_invoices.special_discount) + sale_invoices.delivery_charges) AS net_total", "(((COALESCE((SELECT SUM((((sale_invoice_lines.units * sale_invoice_lines.trade_price) * (1 - (CAST(sale_invoice_lines.discount_percent AS DOUBLE PRECISION) / 100))))) FROM sale_invoice_lines WHERE sale_invoice_lines.sale_invoice_id = sale_invoices.id), 0) - sale_invoices.special_discount) + sale_invoices.delivery_charges) * sale_invoices.exchange_rate) AS net_total_base", "COALESCE((SELECT SUM(sale_invoice_lines.bonus_units) FROM sale_invoice_lines WHERE sale_invoice_lines.sale_invoice_id = sale_invoices.id), 0) AS total_bonus", "COALESCE((SELECT SUM((((sale_invoice_lines.units + sale_invoice_lines.bonus_units) * sale_invoice_lines.cost_price))) FROM sale_invoice_lines WHERE sale_invoice_lines.sale_invoice_id = sale_invoices.id), 0) AS total_cost", "COALESCE((SELECT SUM(sale_invoice_lines.units) FROM sale_invoice_lines WHERE sale_invoice_lines.sale_invoice_id = sale_invoices.id), 0) AS total_units", "(SELECT bookers.name FROM bookers WHERE bookers.id = sale_invoices.booker_id) AS booker_label", "(SELECT customers.name FROM customers WHERE customers.id = sale_invoices.customer_id) AS customer_label", "(SELECT sale_orders.order_no FROM sale_orders WHERE sale_orders.id = sale_invoices.sale_order_id) AS sale_order_label", "(SELECT salesmen.name FROM salesmen WHERE salesmen.id = sale_invoices.salesman_id) AS salesman_label"];
+const WRITABLE_COLUMNS = ["currency", "delivery_charges", "due_date", "exchange_rate", "invoice_date", "note", "order_no", "payment_type", "posted_cost", "posted_total", "special_discount", "status", "booker_id", "customer_id", "sale_order_id", "salesman_id"];
 
 // Optional text an untouched input sent as "" is stored as NULL: "" is a
 // value, and two records without a phone would otherwise collide on a
@@ -66,7 +67,7 @@ const SEQUENCE_COLUMNS = ["invoice_no"];
 // Every name a row in the list response can be keyed by: real columns,
 // computed aliases, and joined <relation>_label columns alike. This is
 // the only set ?sort= is allowed to name.
-const SORTABLE_KEYS = new Set(["id", "currency", "delivery_charges", "due_date", "exchange_rate", "invoice_date", "invoice_no", "note", "order_no", "payment_type", "posted_total", "special_discount", "status", "company_id", "booker_id", "customer_id", "sale_order_id", "salesman_id", "created_at", "updated_at", "bonus_value", "bonus_value_base", "discount_value", "discount_value_base", "gross_profit", "gross_total", "item_count", "net_total", "net_total_base", "total_bonus", "total_cost", "total_units", "booker_label", "customer_label", "sale_order_label", "salesman_label"]);
+const SORTABLE_KEYS = new Set(["id", "currency", "delivery_charges", "due_date", "exchange_rate", "invoice_date", "invoice_no", "note", "order_no", "payment_type", "posted_cost", "posted_total", "special_discount", "status", "company_id", "booker_id", "customer_id", "sale_order_id", "salesman_id", "created_at", "updated_at", "bonus_value", "bonus_value_base", "discount_value", "discount_value_base", "gross_profit", "gross_total", "item_count", "net_total", "net_total_base", "total_bonus", "total_cost", "total_units", "booker_label", "customer_label", "sale_order_label", "salesman_label"]);
 const SEARCH_COLUMNS = ["invoice_no", "order_no", "note", "customer_label", "salesman_label", "booker_label"];
 const DEFAULT_SORT = "invoice_date";
 const DEFAULT_DIR = "asc";
@@ -181,22 +182,11 @@ function requireLinePermission(role, verbs) {
 // has already spent.
 // ---------------------------------------------------------------------
 
-const SALE_INVOICE_LINES_WRITABLE = ["bonus_units", "cost_price", "discount_percent", "trade_price", "units", "batch_id", "product_id"];
+const SALE_INVOICE_LINES_WRITABLE = ["bonus_units", "cost_price", "discount_percent", "trade_price", "units", "product_id"];
 // Written from the document, never from the body.
 const SALE_INVOICE_LINES_COMPANY = ["company_id"];
 const SALE_INVOICE_LINES_CONVERTED = ["trade_price_base"];
-const SALE_INVOICE_LINES_SELECT = ["id", "bonus_units", "cost_price", "discount_percent", "trade_price", "trade_price_base", "units", "company_id", "batch_id", "product_id", "sale_invoice_id", "created_at", "updated_at", "(sale_invoice_lines.bonus_units * sale_invoice_lines.trade_price) AS bonus_value", "(sale_invoice_lines.bonus_units * sale_invoice_lines.trade_price_base) AS bonus_value_base", "(CAST(((sale_invoice_lines.units * sale_invoice_lines.trade_price) * sale_invoice_lines.discount_percent) AS DOUBLE PRECISION) / 100) AS discount_amount", "(CAST(((sale_invoice_lines.units * sale_invoice_lines.trade_price_base) * sale_invoice_lines.discount_percent) AS DOUBLE PRECISION) / 100) AS discount_amount_base", "(sale_invoice_lines.units + sale_invoice_lines.bonus_units) AS issued_units", "((sale_invoice_lines.units + sale_invoice_lines.bonus_units) * sale_invoice_lines.cost_price) AS line_cost", "(((sale_invoice_lines.units * sale_invoice_lines.trade_price_base) * (1 - (CAST(sale_invoice_lines.discount_percent AS DOUBLE PRECISION) / 100))) - ((sale_invoice_lines.units + sale_invoice_lines.bonus_units) * sale_invoice_lines.cost_price)) AS line_profit", "((sale_invoice_lines.units * sale_invoice_lines.trade_price) * (1 - (CAST(sale_invoice_lines.discount_percent AS DOUBLE PRECISION) / 100))) AS line_total", "((sale_invoice_lines.units * sale_invoice_lines.trade_price_base) * (1 - (CAST(sale_invoice_lines.discount_percent AS DOUBLE PRECISION) / 100))) AS line_total_base", "(CASE WHEN (((CASE ((sale_invoice_lines.units + sale_invoice_lines.bonus_units) > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN ROUND(CAST((CAST(((sale_invoice_lines.units * sale_invoice_lines.trade_price_base) * (1 - (CAST(sale_invoice_lines.discount_percent AS DOUBLE PRECISION) / 100))) AS DOUBLE PRECISION) / (sale_invoice_lines.units + sale_invoice_lines.bonus_units)) AS NUMERIC), 4) ELSE 0 END) AS net_unit_price_base", "(SELECT (COALESCE(batches.batch_no, '—')) FROM batches WHERE batches.id = sale_invoice_lines.batch_id) AS batch_label", "(SELECT products.name FROM products WHERE products.id = sale_invoice_lines.product_id) AS product_label", "(SELECT sale_invoices.invoice_no FROM sale_invoices WHERE sale_invoices.id = sale_invoice_lines.sale_invoice_id) AS sale_invoice_label"];
-
-// The child's schema defaults. They reach SQLite through each column's
-// own DEFAULT clause either way; what they are needed for HERE is the
-// row a line's own actions read. A line saved without a discount left
-// `new.discount` undefined, and the posting rule that added it to the
-// amount got NaN.
-const SALE_INVOICE_LINES_DEFAULTS = {
-  bonus_units: 0,
-  cost_price: 0,
-  discount_percent: 0,
-};
+const SALE_INVOICE_LINES_SELECT = ["id", "bonus_units", "cost_price", "discount_percent", "trade_price", "trade_price_base", "units", "company_id", "product_id", "sale_invoice_id", "created_at", "updated_at", "(sale_invoice_lines.bonus_units * sale_invoice_lines.trade_price) AS bonus_value", "(sale_invoice_lines.bonus_units * sale_invoice_lines.trade_price_base) AS bonus_value_base", "(CAST(((sale_invoice_lines.units * sale_invoice_lines.trade_price) * sale_invoice_lines.discount_percent) AS DOUBLE PRECISION) / 100) AS discount_amount", "(CAST(((sale_invoice_lines.units * sale_invoice_lines.trade_price_base) * sale_invoice_lines.discount_percent) AS DOUBLE PRECISION) / 100) AS discount_amount_base", "(sale_invoice_lines.units + sale_invoice_lines.bonus_units) AS issued_units", "((sale_invoice_lines.units + sale_invoice_lines.bonus_units) * sale_invoice_lines.cost_price) AS line_cost", "(((sale_invoice_lines.units * sale_invoice_lines.trade_price_base) * (1 - (CAST(sale_invoice_lines.discount_percent AS DOUBLE PRECISION) / 100))) - ((sale_invoice_lines.units + sale_invoice_lines.bonus_units) * sale_invoice_lines.cost_price)) AS line_profit", "((sale_invoice_lines.units * sale_invoice_lines.trade_price) * (1 - (CAST(sale_invoice_lines.discount_percent AS DOUBLE PRECISION) / 100))) AS line_total", "((sale_invoice_lines.units * sale_invoice_lines.trade_price_base) * (1 - (CAST(sale_invoice_lines.discount_percent AS DOUBLE PRECISION) / 100))) AS line_total_base", "(CASE WHEN (((CASE ((sale_invoice_lines.units + sale_invoice_lines.bonus_units) > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN ROUND(CAST((CAST(((sale_invoice_lines.units * sale_invoice_lines.trade_price_base) * (1 - (CAST(sale_invoice_lines.discount_percent AS DOUBLE PRECISION) / 100))) AS DOUBLE PRECISION) / (sale_invoice_lines.units + sale_invoice_lines.bonus_units)) AS NUMERIC), 4) ELSE 0 END) AS net_unit_price_base", "(SELECT products.name FROM products WHERE products.id = sale_invoice_lines.product_id) AS product_label", "(SELECT sale_invoices.invoice_no FROM sale_invoices WHERE sale_invoices.id = sale_invoice_lines.sale_invoice_id) AS sale_invoice_label"];
 
 function readLines(body) {
   const raw = body["sale_invoice_lines"];
@@ -211,13 +201,6 @@ function readLines(body) {
 // one, but an API client and a form left open across a switch both can.
 async function lineCrossCompany(body, companyId) {
   if (companyId === null || companyId === undefined) return null;
-  if (body.batch_id !== undefined && body.batch_id !== null) {
-    const row = await db.get('SELECT company_id FROM batches WHERE id = ?', [body.batch_id]);
-    if (!row) return 'that Batch no longer exists';
-    if (row.company_id !== companyId) {
-      return 'that Batch belongs to another company and cannot be used on this document';
-    }
-  }
   if (body.product_id !== undefined && body.product_id !== null) {
     const row = await db.get('SELECT company_id FROM products WHERE id = ?', [body.product_id]);
     if (!row) return 'that Product no longer exists';
@@ -266,107 +249,6 @@ async function applyConversions(body, parentId) {
   }
 }
 
-
-// ---------------------------------------------------------------------
-// Stock allocation: batch_id
-//
-// A line arrives without a batches row and with a quantity to
-// cover. The lots are read HERE, inside the transaction, in
-// expiry_date order - not in the browser when the page loaded,
-// because the stock somebody saw two minutes ago is not the stock at
-// save time, and two clerks selling the last carton would both have been
-// told it was there.
-//
-// One entered line becomes as many lines as it takes lots to cover it.
-// What comes out is ordinary lines, each naming one real lot, so every
-// guard, action and stock movement below fires exactly as it would have
-// on a hand-picked line.
-//
-// The candidate query carries the same predicates the target's own list
-// route does - the company partition -
-// because an allocation must never reach a row the operator could not
-// have picked themselves.
-const ALLOCATE_batch_id_SQL =
-  'SELECT id, quantity AS available, cost_price AS carry_cost_price'
-  + ' FROM batches'
-  + ' WHERE product_id = ? AND quantity > 0'
-  + ' AND company_id IS NOT DISTINCT FROM ?'
-  + ' ORDER BY expiry_date ASC, id ASC';
-
-async function allocateLines(parentId, lines) {
-  const company = (await db.get('SELECT company_id FROM sale_invoices WHERE id = ?', [parentId]))?.company_id ?? null;
-  // What earlier lines of THIS save have already claimed. The stock
-  // column has not moved yet - the inserts that decrement it have not
-  // run - so two lines for the same product would otherwise both be
-  // given the same lot.
-  const reserved = new Map();
-  const out = [];
-
-  for (const line of lines) {
-    // A line that already names a lot is left exactly as it is. The
-    // server filling in what somebody deliberately chose would be a
-    // worse failure than not filling it in at all.
-    const chosen = line.batch_id;
-    if (chosen !== undefined && chosen !== null && chosen !== '') {
-      out.push(line);
-      continue;
-    }
-
-    const want = Number(line.units ?? 0) + Number(line.bonus_units ?? 0);
-    if (!(want > 0)) {
-      // Nothing to cover. The column's own constraint says whether a
-      // line like this is allowed; that is not this function's question.
-      out.push(line);
-      continue;
-    }
-
-    const scopeId = line.product_id;
-    if (scopeId === undefined || scopeId === null) {
-      throw new BadRequest('every line needs a products chosen before stock can be allocated to it');
-    }
-
-    const lots = await db.all(ALLOCATE_batch_id_SQL, [scopeId, company]);
-    let left = want;
-    const parts = [];
-    for (const lot of lots) {
-      const free = Number(lot.available ?? 0) - (reserved.get(lot.id) ?? 0);
-      if (free <= 0) continue;
-      const take = Math.min(free, left);
-      parts.push({ lot, take });
-      reserved.set(lot.id, (reserved.get(lot.id) ?? 0) + take);
-      left -= take;
-      if (left <= 0) break;
-    }
-
-    if (left > 0) {
-      const label = (await db.get('SELECT name AS label FROM products WHERE id = ?', [scopeId]))?.label ?? scopeId;
-      throw new Error(
-        `Not enough stock for ${label}: ${want} asked for, ${want - left} available`
-        + ``,
-      );
-    }
-    // Free goods land whole on the FIRST part, and are counted in what
-    // that part asks its lot for - so no part ever asks a lot for more
-    // than it holds, which is what the line's own guard checks next.
-    let free_units = Number(line.bonus_units ?? 0);
-    for (const part of parts) {
-      const row = { ...line };
-      row.batch_id = part.lot.id;
-      const bonus = Math.min(free_units, part.take);
-      free_units -= bonus;
-      row.bonus_units = bonus;
-      row.units = part.take - bonus;
-      // Carried off the lot, and only where the line left it empty: a
-      // figure somebody typed is never overwritten.
-      if (row.cost_price === undefined || row.cost_price === null || row.cost_price === '') {
-        row.cost_price = part.lot.carry_cost_price;
-      }
-      out.push(row);
-    }
-  }
-
-  return out;
-}
 async function insertLine(parentId, line, postUser, postCompany) {
   // The foreign key comes from the parent's own id, never from the body:
   // a client that could set it could attach a line to someone else's
@@ -382,9 +264,6 @@ async function insertLine(parentId, line, postUser, postCompany) {
     if (wrong) throw new Error(wrong);
   }
   await applyConversions(body, parentId);
-  for (const [column, value] of Object.entries(SALE_INVOICE_LINES_DEFAULTS)) {
-    if (body[column] === undefined || body[column] === null) body[column] = value;
-  }
 
   const fields = SALE_INVOICE_LINES_WRITABLE.filter((c) => body[c] !== undefined)
     .concat(SALE_INVOICE_LINES_CONVERTED.filter((c) => body[c] !== undefined))
@@ -393,21 +272,7 @@ async function insertLine(parentId, line, postUser, postCompany) {
   const placeholders = fields.map(() => '?').join(', ');
   const values = fields.map((c) => toSQLite(body[c]));
 
-  const newRow = body;
-  const batch = newRow?.batch_id == null ? null : await db.get('SELECT * FROM batches WHERE id = ?', [newRow.batch_id]);
-  const sale_invoice = newRow?.sale_invoice_id == null ? null : await db.get('SELECT * FROM sale_invoices WHERE id = ?', [newRow.sale_invoice_id]);
-  if (!(((newRow.units + newRow.bonus_units) <= need(batch, "sale_invoice_lines", "batch").quantity))) {
-    throw new Error("Not enough stock of this medicine");
-  }
-
   const info = await db.run(`INSERT INTO sale_invoice_lines (${fields.join(', ')}) VALUES (${placeholders})`, values);
-  // The line now has an id, and its own actions are entitled to it -
-  // the same rule the standalone create route follows. A line that
-  // copies a cost onto itself, or writes a register entry naming the
-  // line that caused it, addresses no row at all without this.
-  newRow.id = info.lastInsertRowid;
-      await db.run("UPDATE batches SET quantity = ((quantity - CAST(? AS INTEGER)) - CAST(? AS INTEGER)) WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [newRow.units, newRow.bonus_units, newRow.batch_id]);
-      await db.run("INSERT INTO stock_ledger (batch_id, doc_no, doc_type, entry_date, in_qty, memo, out_qty, product_id, rate, company_id) VALUES (CAST(? AS INTEGER), CAST(? AS TEXT), 'sale', CAST(? AS TEXT), 0, 'Sale', (CAST(? AS INTEGER) + CAST(? AS INTEGER)), CAST(? AS INTEGER), CAST(? AS DOUBLE PRECISION), ?)", [newRow.batch_id, need(sale_invoice, "sale_invoice_lines", "sale_invoice").invoice_no, need(sale_invoice, "sale_invoice_lines", "sale_invoice").invoice_date, newRow.units, newRow.bonus_units, newRow.product_id, newRow.trade_price_base, newRow.company_id]);
   return info;
 }
 
@@ -427,19 +292,13 @@ async function updateLine(oldRow, line, postUser, postCompany) {
     .concat(SALE_INVOICE_LINES_CONVERTED.filter((c) => body[c] !== undefined));
   if (fields.length === 0) return;
 
-  const newRow = { ...oldRow, ...body };
-
   const assignments = fields.map((c) => `${c} = ?`).join(', ');
   const values = fields.map((c) => toSQLite(body[c]));
   await db.run(`UPDATE sale_invoice_lines SET ${assignments} WHERE id = ?`, [...values, oldRow.id]);
-      await db.run("UPDATE batches SET quantity = ((quantity + CAST(? AS INTEGER)) + CAST(? AS INTEGER)) WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [oldRow.units, oldRow.bonus_units, oldRow.batch_id]);
-      await db.run("UPDATE batches SET quantity = ((quantity - CAST(? AS INTEGER)) - CAST(? AS INTEGER)) WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [newRow.units, newRow.bonus_units, newRow.batch_id]);
 }
 
 async function deleteLine(oldRow, postUser, postCompany) {
   await db.run(`DELETE FROM sale_invoice_lines WHERE id = ?`, [oldRow.id]);
-      await db.run("UPDATE batches SET quantity = ((quantity + CAST(? AS INTEGER)) + CAST(? AS INTEGER)) WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [oldRow.units, oldRow.bonus_units, oldRow.batch_id]);
-      await db.run("INSERT INTO stock_ledger (batch_id, doc_no, doc_type, entry_date, in_qty, memo, out_qty, product_id, rate, company_id) VALUES (CAST(? AS INTEGER), 'SI line removed', 'adjustment', to_char(CURRENT_DATE, 'YYYY-MM-DD'), (CAST(? AS INTEGER) + CAST(? AS INTEGER)), 'Sale invoice line removed', 0, CAST(? AS INTEGER), CAST(? AS DOUBLE PRECISION), ?)", [oldRow.batch_id, oldRow.units, oldRow.bonus_units, oldRow.product_id, oldRow.trade_price_base, oldRow.company_id]);
 }
 
 // syncLines reconciles a document's lines with the array the client sent.
@@ -481,12 +340,8 @@ async function syncLines(parentId, lines, postUser, postCompany) {
     if (line.id === undefined || line.id === null) continue;
     await updateLine(existingById.get(Number(line.id)), line, postUser, postCompany);
   }
-  // Allocation runs here, after the deletes and updates: the stock a
-  // removed line put back is stock these lines may claim. It returns
-  // ordinary line bodies - one per lot - which the insert below writes
-  // without knowing anything about where they came from.
-  for (const line of await allocateLines(parentId, lines.filter((l) => l.id === undefined || l.id === null))) {
-    await insertLine(parentId, line, postUser, postCompany);
+  for (const line of lines) {
+    if (line.id === undefined || line.id === null) await insertLine(parentId, line, postUser, postCompany);
   }
 }
 
@@ -539,9 +394,10 @@ function buildListQuery(req, level) {
       where.push('booker_id = ?');
       whereParams.push(numberValue(f['booker'], 'booker'));
     }
-    if (present(f['status'])) {
-      where.push('status = ?');
-      whereParams.push(stringValue(f['status'], 'status'));
+    if (present(f['status']?.in)) {
+      const values = listValue(f['status'].in, 'status').map((v) => stringValue(v, 'status'));
+      where.push(`status IN (${values.map(() => '?').join(', ')})`);
+      whereParams.push(...values);
     }
     if (present(f['payment_type'])) {
       where.push('payment_type = ?');
@@ -750,6 +606,8 @@ router.get('/:id', async (req, res) => {
 // The states in which a sale_invoices record is finished: moved on by a
 // transition, never edited or deleted.
 const LOCKED = ["posted", "delivered", "cancelled"];
+// Locked states in which the record may still be deleted, never edited.
+const DELETABLE = ["cancelled"];
 
 // lockedState returns the record's state when it is a locked one.
 async function lockedState(id) {
@@ -834,12 +692,7 @@ router.post('/', async (req, res) => {
       // before any of the header's own actions fire - and inside the same
       // transaction, so a guard on line three unwinds lines one and two
       // and the header with them.
-      // Allocation runs here for the same reason it runs in syncLines:
-      // a line arriving without a lot is filled in from live stock
-      // before it is written, so what the insert sees is an ordinary
-      // line. Both write paths call it, because a rule that lives in one
-      // of two places is a rule that is missing from the other.
-      for (const line of await allocateLines(info.lastInsertRowid, lines)) {
+      for (const line of lines) {
         await insertLine(info.lastInsertRowid, line, req.user, req.company ? req.company.id : null);
       }
       // Inside the transaction, so a rollback below takes the log entry
@@ -942,9 +795,50 @@ router.put('/:id', async (req, res) => {
       // what will be committed - and so a guard further down that
       // rejects unwinds this read along with everything else.
       newRow = await db.get(`${SELECT_SQL} WHERE id = ?`, [oldRow.id]);
-      if (((newRow.status === "posted") && (oldRow.status !== "posted"))) await db.run("UPDATE sale_invoices SET posted_total = CAST(? AS DOUBLE PRECISION) WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [newRow.net_total_base, newRow.id]);
+      // `each:` - once per line of the document, every step for one line
+      // before the next line, so the second line of a product sees what
+      // the first one did.
+      if ((((newRow.status === "posted") && (oldRow.status !== "posted")))) {
+        for (const line of await selectLines(newRow.id)) {
+          if (((newRow.status === "posted") && (oldRow.status !== "posted"))) {
+            const line__product = line.product_id == null ? null : await db.get("SELECT id, active, barcode, code, cost_price, generic_name, min_stock, name, narcotic, pack_size, photo, rack_no, retail_price, strength, trade_price, units_per_carton, company_id, category_id, dosage_form_id, supplier_id, created_at, updated_at, (CASE ((COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) <= products.min_stock) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END) AS is_low, (CASE WHEN (((CASE (products.trade_price > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN ROUND(CAST((CAST(((products.trade_price - products.cost_price) * 100) AS DOUBLE PRECISION) / products.trade_price) AS NUMERIC), 2) ELSE 0 END) AS margin_percent, ((COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) * products.trade_price) AS retail_value, (COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) AS stock, ((COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) * products.cost_price) AS stock_value, (SELECT product_categories.name FROM product_categories WHERE product_categories.id = products.category_id) AS category_label, (SELECT dosage_forms.name FROM dosage_forms WHERE dosage_forms.id = products.dosage_form_id) AS dosage_form_label, (SELECT suppliers.name FROM suppliers WHERE suppliers.id = products.supplier_id) AS supplier_label FROM products WHERE id = ?", [line.product_id]);
+            if (!((need(line__product, "sale_invoices", "line.product").stock >= need(line, "sale_invoices", "line").issued_units))) {
+              throw new Error("Not enough " + String((need(line__product, "sale_invoices", "line.product").name) ?? '') + " in stock: " + String((need(line__product, "sale_invoices", "line.product").stock) ?? '') + " left, this invoice needs " + String((need(line, "sale_invoices", "line").issued_units) ?? ''));
+            }
+          }
+          if (((newRow.status === "posted") && (oldRow.status !== "posted"))) {
+            const line__product = line.product_id == null ? null : await db.get('SELECT * FROM products WHERE id = ?', [line.product_id]);
+            await db.run("UPDATE sale_invoice_lines SET cost_price = CAST(? AS DOUBLE PRECISION) WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [need(line__product, "sale_invoices", "line.product").cost_price, need(line, "sale_invoices", "line").id]);
+          }
+          if (((newRow.status === "posted") && (oldRow.status !== "posted"))) {
+            const line__product = line.product_id == null ? null : await db.get('SELECT * FROM products WHERE id = ?', [line.product_id]);
+            await db.run("INSERT INTO stock_ledger (doc_no, doc_type, entry_date, in_qty, line_id, memo, out_qty, product_id, rate, company_id) VALUES (CAST(? AS TEXT), 'sale', CAST(? AS TEXT), 0, CAST(? AS INTEGER), (COALESCE(CAST('Sale ' AS TEXT), '') || COALESCE(CAST(CAST(? AS TEXT) AS TEXT), '')), CAST(? AS INTEGER), CAST(? AS INTEGER), CAST(? AS DOUBLE PRECISION), ?)", [newRow.invoice_no, newRow.invoice_date, need(line, "sale_invoices", "line").id, newRow.invoice_no, need(line, "sale_invoices", "line").issued_units, need(line, "sale_invoices", "line").product_id, need(line__product, "sale_invoices", "line.product").cost_price, newRow.company_id]);
+          }
+        }
+        // What the lines hold changed; `new` is read again for the steps
+        // and postings below.
+        newRow = await db.get(`${SELECT_SQL} WHERE id = ?`, [newRow.id]);
+      }
+      if (((newRow.status === "posted") && (oldRow.status !== "posted"))) await db.run("UPDATE sale_invoices SET posted_cost = CAST(? AS DOUBLE PRECISION), posted_total = CAST(? AS DOUBLE PRECISION) WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [newRow.total_cost, newRow.net_total_base, newRow.id]);
       if (((newRow.status === "posted") && (oldRow.status !== "posted"))) await db.run("INSERT INTO customer_ledger (credit, customer_id, debit, doc_no, doc_type, entry_date, memo, company_id) VALUES (0, CAST(? AS INTEGER), CAST(? AS DOUBLE PRECISION), CAST(? AS TEXT), 'sale_invoice', CAST(? AS TEXT), (COALESCE(CAST('Sale invoice ' AS TEXT), '') || COALESCE(CAST(CAST(? AS TEXT) AS TEXT), '')), ?)", [newRow.customer_id, newRow.net_total_base, newRow.invoice_no, newRow.invoice_date, newRow.invoice_no, newRow.company_id]);
-      if ((((newRow.status === "cancelled") && (oldRow.status !== "cancelled")) && (oldRow.status !== "draft"))) await db.run("INSERT INTO customer_ledger (credit, customer_id, debit, doc_no, doc_type, entry_date, memo, company_id) VALUES (CAST(? AS DOUBLE PRECISION), CAST(? AS INTEGER), 0, CAST(? AS TEXT), 'adjustment', to_char(CURRENT_DATE, 'YYYY-MM-DD'), (COALESCE(CAST('Cancelled invoice ' AS TEXT), '') || COALESCE(CAST(CAST(? AS TEXT) AS TEXT), '')), ?)", [oldRow.posted_total, newRow.customer_id, newRow.invoice_no, newRow.invoice_no, newRow.company_id]);
+      // `each:` - once per line of the document, every step for one line
+      // before the next line, so the second line of a product sees what
+      // the first one did.
+      if (((((newRow.status === "cancelled") && (oldRow.status !== "cancelled")) && (oldRow.status !== "draft")))) {
+        for (const line of await selectLines(newRow.id)) {
+          if ((((newRow.status === "cancelled") && (oldRow.status !== "cancelled")) && (oldRow.status !== "draft"))) {
+            const line__product = line.product_id == null ? null : await db.get("SELECT id, active, barcode, code, cost_price, generic_name, min_stock, name, narcotic, pack_size, photo, rack_no, retail_price, strength, trade_price, units_per_carton, company_id, category_id, dosage_form_id, supplier_id, created_at, updated_at, (CASE ((COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) <= products.min_stock) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END) AS is_low, (CASE WHEN (((CASE (products.trade_price > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN ROUND(CAST((CAST(((products.trade_price - products.cost_price) * 100) AS DOUBLE PRECISION) / products.trade_price) AS NUMERIC), 2) ELSE 0 END) AS margin_percent, ((COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) * products.trade_price) AS retail_value, (COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) AS stock, ((COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) * products.cost_price) AS stock_value, (SELECT product_categories.name FROM product_categories WHERE product_categories.id = products.category_id) AS category_label, (SELECT dosage_forms.name FROM dosage_forms WHERE dosage_forms.id = products.dosage_form_id) AS dosage_form_label, (SELECT suppliers.name FROM suppliers WHERE suppliers.id = products.supplier_id) AS supplier_label FROM products WHERE id = ?", [line.product_id]);
+            await db.run("UPDATE products SET cost_price = (CASE WHEN (((CASE ((CAST(? AS DOUBLE PRECISION) + CAST(? AS INTEGER)) > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN ROUND(CAST((CAST(((CAST(? AS DOUBLE PRECISION) * cost_price) + (CAST(? AS INTEGER) * CAST(? AS DOUBLE PRECISION))) AS DOUBLE PRECISION) / (CAST(? AS DOUBLE PRECISION) + CAST(? AS INTEGER))) AS NUMERIC), 4) ELSE cost_price END) WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [need(line__product, "sale_invoices", "line.product").stock, need(line, "sale_invoices", "line").issued_units, need(line__product, "sale_invoices", "line.product").stock, need(line, "sale_invoices", "line").issued_units, need(line, "sale_invoices", "line").cost_price, need(line__product, "sale_invoices", "line.product").stock, need(line, "sale_invoices", "line").issued_units, need(line, "sale_invoices", "line").product_id]);
+          }
+          if ((((newRow.status === "cancelled") && (oldRow.status !== "cancelled")) && (oldRow.status !== "draft"))) {
+            await db.run("DELETE FROM stock_ledger WHERE (((CASE ((((CASE (doc_type = 'sale') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (line_id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [need(line, "sale_invoices", "line").id]);
+          }
+        }
+        // What the lines hold changed; `new` is read again for the steps
+        // and postings below.
+        newRow = await db.get(`${SELECT_SQL} WHERE id = ?`, [newRow.id]);
+      }
+      if ((((newRow.status === "cancelled") && (oldRow.status !== "cancelled")) && (oldRow.status !== "draft"))) await db.run("DELETE FROM customer_ledger WHERE (((CASE ((((CASE ((((CASE (customer_id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (doc_type = 'sale_invoice') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (doc_no = CAST(? AS TEXT)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [newRow.customer_id, newRow.invoice_no]);
       if (((newRow.status === "posted") && (oldRow.status !== "posted"))) await postEntry({
         memo: ["Sale invoice ", newRow.invoice_no, " - ", need(customer, "sale_invoices", "customer").name].join(''),
         sourceTable: "sale_invoices",
@@ -983,6 +877,8 @@ router.put('/:id', async (req, res) => {
         lines: [
           { account: "4000", debit: oldRow.posted_total },
           { account: "1200", credit: oldRow.posted_total },
+          { account: "1300", debit: oldRow.posted_cost },
+          { account: "5000", credit: oldRow.posted_cost },
         ],
       });
       if (((((newRow.status === "posted") && (oldRow.status !== "posted")) && (need(customer, "sale_invoices", "customer").credit_limit > 0)) && (newRow.net_total_base > need(customer, "sale_invoices", "customer").credit_limit))) await raiseNotification({
@@ -1019,7 +915,7 @@ router.delete('/:id', async (req, res) => {
   if (level === 'false') return res.status(403).json({ error: 'forbidden' });
   {
     const state = await lockedState(req.params.id);
-    if (state) return res.status(409).json({ error: `this sale invoice is ${state.replace(/_/g, ' ')}; it can no longer be deleted` });
+    if (state && !DELETABLE.includes(state)) return res.status(409).json({ error: `this sale invoice is ${state.replace(/_/g, ' ')}; it can no longer be deleted` });
   }
   const postUser = req.user;
   const postCompany = req.company ? req.company.id : null;
@@ -1169,9 +1065,50 @@ router.post('/:id/transition', async (req, res) => {
       // re-read with its full SELECT now that the state has changed.
       // Inside the transaction: what they see is what will be committed.
       newRow = await db.get(`${SELECT_SQL} WHERE id = ?`, [req.params.id]);
-      if (((newRow.status === "posted") && (oldRow.status !== "posted"))) await db.run("UPDATE sale_invoices SET posted_total = CAST(? AS DOUBLE PRECISION) WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [newRow.net_total_base, newRow.id]);
+      // `each:` - once per line of the document, every step for one line
+      // before the next line, so the second line of a product sees what
+      // the first one did.
+      if ((((newRow.status === "posted") && (oldRow.status !== "posted")))) {
+        for (const line of await selectLines(newRow.id)) {
+          if (((newRow.status === "posted") && (oldRow.status !== "posted"))) {
+            const line__product = line.product_id == null ? null : await db.get("SELECT id, active, barcode, code, cost_price, generic_name, min_stock, name, narcotic, pack_size, photo, rack_no, retail_price, strength, trade_price, units_per_carton, company_id, category_id, dosage_form_id, supplier_id, created_at, updated_at, (CASE ((COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) <= products.min_stock) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END) AS is_low, (CASE WHEN (((CASE (products.trade_price > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN ROUND(CAST((CAST(((products.trade_price - products.cost_price) * 100) AS DOUBLE PRECISION) / products.trade_price) AS NUMERIC), 2) ELSE 0 END) AS margin_percent, ((COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) * products.trade_price) AS retail_value, (COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) AS stock, ((COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) * products.cost_price) AS stock_value, (SELECT product_categories.name FROM product_categories WHERE product_categories.id = products.category_id) AS category_label, (SELECT dosage_forms.name FROM dosage_forms WHERE dosage_forms.id = products.dosage_form_id) AS dosage_form_label, (SELECT suppliers.name FROM suppliers WHERE suppliers.id = products.supplier_id) AS supplier_label FROM products WHERE id = ?", [line.product_id]);
+            if (!((need(line__product, "sale_invoices", "line.product").stock >= need(line, "sale_invoices", "line").issued_units))) {
+              throw new Error("Not enough " + String((need(line__product, "sale_invoices", "line.product").name) ?? '') + " in stock: " + String((need(line__product, "sale_invoices", "line.product").stock) ?? '') + " left, this invoice needs " + String((need(line, "sale_invoices", "line").issued_units) ?? ''));
+            }
+          }
+          if (((newRow.status === "posted") && (oldRow.status !== "posted"))) {
+            const line__product = line.product_id == null ? null : await db.get('SELECT * FROM products WHERE id = ?', [line.product_id]);
+            await db.run("UPDATE sale_invoice_lines SET cost_price = CAST(? AS DOUBLE PRECISION) WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [need(line__product, "sale_invoices", "line.product").cost_price, need(line, "sale_invoices", "line").id]);
+          }
+          if (((newRow.status === "posted") && (oldRow.status !== "posted"))) {
+            const line__product = line.product_id == null ? null : await db.get('SELECT * FROM products WHERE id = ?', [line.product_id]);
+            await db.run("INSERT INTO stock_ledger (doc_no, doc_type, entry_date, in_qty, line_id, memo, out_qty, product_id, rate, company_id) VALUES (CAST(? AS TEXT), 'sale', CAST(? AS TEXT), 0, CAST(? AS INTEGER), (COALESCE(CAST('Sale ' AS TEXT), '') || COALESCE(CAST(CAST(? AS TEXT) AS TEXT), '')), CAST(? AS INTEGER), CAST(? AS INTEGER), CAST(? AS DOUBLE PRECISION), ?)", [newRow.invoice_no, newRow.invoice_date, need(line, "sale_invoices", "line").id, newRow.invoice_no, need(line, "sale_invoices", "line").issued_units, need(line, "sale_invoices", "line").product_id, need(line__product, "sale_invoices", "line.product").cost_price, newRow.company_id]);
+          }
+        }
+        // What the lines hold changed; `new` is read again for the steps
+        // and postings below.
+        newRow = await db.get(`${SELECT_SQL} WHERE id = ?`, [newRow.id]);
+      }
+      if (((newRow.status === "posted") && (oldRow.status !== "posted"))) await db.run("UPDATE sale_invoices SET posted_cost = CAST(? AS DOUBLE PRECISION), posted_total = CAST(? AS DOUBLE PRECISION) WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [newRow.total_cost, newRow.net_total_base, newRow.id]);
       if (((newRow.status === "posted") && (oldRow.status !== "posted"))) await db.run("INSERT INTO customer_ledger (credit, customer_id, debit, doc_no, doc_type, entry_date, memo, company_id) VALUES (0, CAST(? AS INTEGER), CAST(? AS DOUBLE PRECISION), CAST(? AS TEXT), 'sale_invoice', CAST(? AS TEXT), (COALESCE(CAST('Sale invoice ' AS TEXT), '') || COALESCE(CAST(CAST(? AS TEXT) AS TEXT), '')), ?)", [newRow.customer_id, newRow.net_total_base, newRow.invoice_no, newRow.invoice_date, newRow.invoice_no, newRow.company_id]);
-      if ((((newRow.status === "cancelled") && (oldRow.status !== "cancelled")) && (oldRow.status !== "draft"))) await db.run("INSERT INTO customer_ledger (credit, customer_id, debit, doc_no, doc_type, entry_date, memo, company_id) VALUES (CAST(? AS DOUBLE PRECISION), CAST(? AS INTEGER), 0, CAST(? AS TEXT), 'adjustment', to_char(CURRENT_DATE, 'YYYY-MM-DD'), (COALESCE(CAST('Cancelled invoice ' AS TEXT), '') || COALESCE(CAST(CAST(? AS TEXT) AS TEXT), '')), ?)", [oldRow.posted_total, newRow.customer_id, newRow.invoice_no, newRow.invoice_no, newRow.company_id]);
+      // `each:` - once per line of the document, every step for one line
+      // before the next line, so the second line of a product sees what
+      // the first one did.
+      if (((((newRow.status === "cancelled") && (oldRow.status !== "cancelled")) && (oldRow.status !== "draft")))) {
+        for (const line of await selectLines(newRow.id)) {
+          if ((((newRow.status === "cancelled") && (oldRow.status !== "cancelled")) && (oldRow.status !== "draft"))) {
+            const line__product = line.product_id == null ? null : await db.get("SELECT id, active, barcode, code, cost_price, generic_name, min_stock, name, narcotic, pack_size, photo, rack_no, retail_price, strength, trade_price, units_per_carton, company_id, category_id, dosage_form_id, supplier_id, created_at, updated_at, (CASE ((COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) <= products.min_stock) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END) AS is_low, (CASE WHEN (((CASE (products.trade_price > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN ROUND(CAST((CAST(((products.trade_price - products.cost_price) * 100) AS DOUBLE PRECISION) / products.trade_price) AS NUMERIC), 2) ELSE 0 END) AS margin_percent, ((COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) * products.trade_price) AS retail_value, (COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) AS stock, ((COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) * products.cost_price) AS stock_value, (SELECT product_categories.name FROM product_categories WHERE product_categories.id = products.category_id) AS category_label, (SELECT dosage_forms.name FROM dosage_forms WHERE dosage_forms.id = products.dosage_form_id) AS dosage_form_label, (SELECT suppliers.name FROM suppliers WHERE suppliers.id = products.supplier_id) AS supplier_label FROM products WHERE id = ?", [line.product_id]);
+            await db.run("UPDATE products SET cost_price = (CASE WHEN (((CASE ((CAST(? AS DOUBLE PRECISION) + CAST(? AS INTEGER)) > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN ROUND(CAST((CAST(((CAST(? AS DOUBLE PRECISION) * cost_price) + (CAST(? AS INTEGER) * CAST(? AS DOUBLE PRECISION))) AS DOUBLE PRECISION) / (CAST(? AS DOUBLE PRECISION) + CAST(? AS INTEGER))) AS NUMERIC), 4) ELSE cost_price END) WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [need(line__product, "sale_invoices", "line.product").stock, need(line, "sale_invoices", "line").issued_units, need(line__product, "sale_invoices", "line.product").stock, need(line, "sale_invoices", "line").issued_units, need(line, "sale_invoices", "line").cost_price, need(line__product, "sale_invoices", "line.product").stock, need(line, "sale_invoices", "line").issued_units, need(line, "sale_invoices", "line").product_id]);
+          }
+          if ((((newRow.status === "cancelled") && (oldRow.status !== "cancelled")) && (oldRow.status !== "draft"))) {
+            await db.run("DELETE FROM stock_ledger WHERE (((CASE ((((CASE (doc_type = 'sale') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (line_id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [need(line, "sale_invoices", "line").id]);
+          }
+        }
+        // What the lines hold changed; `new` is read again for the steps
+        // and postings below.
+        newRow = await db.get(`${SELECT_SQL} WHERE id = ?`, [newRow.id]);
+      }
+      if ((((newRow.status === "cancelled") && (oldRow.status !== "cancelled")) && (oldRow.status !== "draft"))) await db.run("DELETE FROM customer_ledger WHERE (((CASE ((((CASE ((((CASE (customer_id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (doc_type = 'sale_invoice') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (doc_no = CAST(? AS TEXT)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [newRow.customer_id, newRow.invoice_no]);
       if (((newRow.status === "posted") && (oldRow.status !== "posted"))) await postEntry({
         memo: ["Sale invoice ", newRow.invoice_no, " - ", need(customer, "sale_invoices", "customer").name].join(''),
         sourceTable: "sale_invoices",
@@ -1210,6 +1147,8 @@ router.post('/:id/transition', async (req, res) => {
         lines: [
           { account: "4000", debit: oldRow.posted_total },
           { account: "1200", credit: oldRow.posted_total },
+          { account: "1300", debit: oldRow.posted_cost },
+          { account: "5000", credit: oldRow.posted_cost },
         ],
       });
       if (((((newRow.status === "posted") && (oldRow.status !== "posted")) && (need(customer, "sale_invoices", "customer").credit_limit > 0)) && (newRow.net_total_base > need(customer, "sale_invoices", "customer").credit_limit))) await raiseNotification({
@@ -1312,7 +1251,7 @@ router.post('/restore', async (req, res) => {
   res.json({ restored: await txn(), requested: ids.length });
 });
 
-const saleInvoiceLinesColumns = ["id", "bonus_units", "cost_price", "discount_percent", "trade_price", "trade_price_base", "units", "company_id", "batch_id", "product_id", "sale_invoice_id", "created_at", "updated_at", "(sale_invoice_lines.bonus_units * sale_invoice_lines.trade_price) AS bonus_value", "(sale_invoice_lines.bonus_units * sale_invoice_lines.trade_price_base) AS bonus_value_base", "(CAST(((sale_invoice_lines.units * sale_invoice_lines.trade_price) * sale_invoice_lines.discount_percent) AS DOUBLE PRECISION) / 100) AS discount_amount", "(CAST(((sale_invoice_lines.units * sale_invoice_lines.trade_price_base) * sale_invoice_lines.discount_percent) AS DOUBLE PRECISION) / 100) AS discount_amount_base", "(sale_invoice_lines.units + sale_invoice_lines.bonus_units) AS issued_units", "((sale_invoice_lines.units + sale_invoice_lines.bonus_units) * sale_invoice_lines.cost_price) AS line_cost", "(((sale_invoice_lines.units * sale_invoice_lines.trade_price_base) * (1 - (CAST(sale_invoice_lines.discount_percent AS DOUBLE PRECISION) / 100))) - ((sale_invoice_lines.units + sale_invoice_lines.bonus_units) * sale_invoice_lines.cost_price)) AS line_profit", "((sale_invoice_lines.units * sale_invoice_lines.trade_price) * (1 - (CAST(sale_invoice_lines.discount_percent AS DOUBLE PRECISION) / 100))) AS line_total", "((sale_invoice_lines.units * sale_invoice_lines.trade_price_base) * (1 - (CAST(sale_invoice_lines.discount_percent AS DOUBLE PRECISION) / 100))) AS line_total_base", "(CASE WHEN (((CASE ((sale_invoice_lines.units + sale_invoice_lines.bonus_units) > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN ROUND(CAST((CAST(((sale_invoice_lines.units * sale_invoice_lines.trade_price_base) * (1 - (CAST(sale_invoice_lines.discount_percent AS DOUBLE PRECISION) / 100))) AS DOUBLE PRECISION) / (sale_invoice_lines.units + sale_invoice_lines.bonus_units)) AS NUMERIC), 4) ELSE 0 END) AS net_unit_price_base", "(SELECT (COALESCE(batches.batch_no, '—')) FROM batches WHERE batches.id = sale_invoice_lines.batch_id) AS batch_label", "(SELECT products.name FROM products WHERE products.id = sale_invoice_lines.product_id) AS product_label", "(SELECT sale_invoices.invoice_no FROM sale_invoices WHERE sale_invoices.id = sale_invoice_lines.sale_invoice_id) AS sale_invoice_label"];
+const saleInvoiceLinesColumns = ["id", "bonus_units", "cost_price", "discount_percent", "trade_price", "trade_price_base", "units", "company_id", "product_id", "sale_invoice_id", "created_at", "updated_at", "(sale_invoice_lines.bonus_units * sale_invoice_lines.trade_price) AS bonus_value", "(sale_invoice_lines.bonus_units * sale_invoice_lines.trade_price_base) AS bonus_value_base", "(CAST(((sale_invoice_lines.units * sale_invoice_lines.trade_price) * sale_invoice_lines.discount_percent) AS DOUBLE PRECISION) / 100) AS discount_amount", "(CAST(((sale_invoice_lines.units * sale_invoice_lines.trade_price_base) * sale_invoice_lines.discount_percent) AS DOUBLE PRECISION) / 100) AS discount_amount_base", "(sale_invoice_lines.units + sale_invoice_lines.bonus_units) AS issued_units", "((sale_invoice_lines.units + sale_invoice_lines.bonus_units) * sale_invoice_lines.cost_price) AS line_cost", "(((sale_invoice_lines.units * sale_invoice_lines.trade_price_base) * (1 - (CAST(sale_invoice_lines.discount_percent AS DOUBLE PRECISION) / 100))) - ((sale_invoice_lines.units + sale_invoice_lines.bonus_units) * sale_invoice_lines.cost_price)) AS line_profit", "((sale_invoice_lines.units * sale_invoice_lines.trade_price) * (1 - (CAST(sale_invoice_lines.discount_percent AS DOUBLE PRECISION) / 100))) AS line_total", "((sale_invoice_lines.units * sale_invoice_lines.trade_price_base) * (1 - (CAST(sale_invoice_lines.discount_percent AS DOUBLE PRECISION) / 100))) AS line_total_base", "(CASE WHEN (((CASE ((sale_invoice_lines.units + sale_invoice_lines.bonus_units) > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN ROUND(CAST((CAST(((sale_invoice_lines.units * sale_invoice_lines.trade_price_base) * (1 - (CAST(sale_invoice_lines.discount_percent AS DOUBLE PRECISION) / 100))) AS DOUBLE PRECISION) / (sale_invoice_lines.units + sale_invoice_lines.bonus_units)) AS NUMERIC), 4) ELSE 0 END) AS net_unit_price_base", "(SELECT products.name FROM products WHERE products.id = sale_invoice_lines.product_id) AS product_label", "(SELECT sale_invoices.invoice_no FROM sale_invoices WHERE sale_invoices.id = sale_invoice_lines.sale_invoice_id) AS sale_invoice_label"];
 
 // A document's lines are never paginated: you always need all of them.
 router.get('/:id/sale_invoice_lines', async (req, res) => {

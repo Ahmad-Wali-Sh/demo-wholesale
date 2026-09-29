@@ -79,17 +79,6 @@ const COLUMNS = [
     fit: "name",
   },
   {
-    key: "batch_label",
-    // labelKey is what a translation overrides; label is the English
-    // text the schema produced, used when there is no translation.
-    labelKey: "stock_ledger.batch",
-    label: "Batch",
-    kind: "string",
-    numeric: false,
-    isLink: false,
-    fit: "name",
-  },
-  {
     key: "doc_type",
     // labelKey is what a translation overrides; label is the English
     // text the schema produced, used when there is no translation.
@@ -190,14 +179,6 @@ const FILTERS = [
     type: "select",
     optionsTable: "products",
     optionsLabelKey: "name",
-  },
-  {
-    field: "batch",
-    labelKey: "stock_ledger.batch",
-    label: "Batch",
-    type: "select",
-    optionsTable: "batches",
-    optionsLabelKey: "lot",
   },
   {
     field: "doc_type",

@@ -34,7 +34,7 @@ const { levelFor } = require('../permissions.js');
 
 const router = express.Router();
 
-const SELECT_COLUMNS = ["id", "active", "barcode", "code", "cost_price", "generic_name", "min_stock", "name", "narcotic", "pack_size", "photo", "rack_no", "retail_price", "strength", "trade_price", "units_per_carton", "company_id", "category_id", "dosage_form_id", "supplier_id", "created_at", "updated_at", "(SELECT COUNT(*) FROM batches WHERE batches.product_id = products.id) AS batch_count", "(CASE (COALESCE((SELECT SUM(batches.quantity) FROM batches WHERE batches.product_id = products.id), 0) <= products.min_stock) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END) AS is_low", "(CASE WHEN (((CASE (products.trade_price > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN ROUND(CAST((CAST(((products.trade_price - products.cost_price) * 100) AS DOUBLE PRECISION) / products.trade_price) AS NUMERIC), 2) ELSE 0 END) AS margin_percent", "(COALESCE((SELECT SUM(batches.quantity) FROM batches WHERE batches.product_id = products.id), 0) * products.trade_price) AS retail_value", "COALESCE((SELECT SUM(batches.quantity) FROM batches WHERE batches.product_id = products.id), 0) AS stock", "(COALESCE((SELECT SUM(batches.quantity) FROM batches WHERE batches.product_id = products.id), 0) * products.cost_price) AS stock_value", "(SELECT product_categories.name FROM product_categories WHERE product_categories.id = products.category_id) AS category_label", "(SELECT dosage_forms.name FROM dosage_forms WHERE dosage_forms.id = products.dosage_form_id) AS dosage_form_label", "(SELECT suppliers.name FROM suppliers WHERE suppliers.id = products.supplier_id) AS supplier_label"];
+const SELECT_COLUMNS = ["id", "active", "barcode", "code", "cost_price", "generic_name", "min_stock", "name", "narcotic", "pack_size", "photo", "rack_no", "retail_price", "strength", "trade_price", "units_per_carton", "company_id", "category_id", "dosage_form_id", "supplier_id", "created_at", "updated_at", "(CASE ((COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) <= products.min_stock) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END) AS is_low", "(CASE WHEN (((CASE (products.trade_price > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN ROUND(CAST((CAST(((products.trade_price - products.cost_price) * 100) AS DOUBLE PRECISION) / products.trade_price) AS NUMERIC), 2) ELSE 0 END) AS margin_percent", "((COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) * products.trade_price) AS retail_value", "(COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) AS stock", "((COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) * products.cost_price) AS stock_value", "(SELECT product_categories.name FROM product_categories WHERE product_categories.id = products.category_id) AS category_label", "(SELECT dosage_forms.name FROM dosage_forms WHERE dosage_forms.id = products.dosage_form_id) AS dosage_form_label", "(SELECT suppliers.name FROM suppliers WHERE suppliers.id = products.supplier_id) AS supplier_label"];
 const WRITABLE_COLUMNS = ["active", "barcode", "code", "cost_price", "generic_name", "min_stock", "name", "narcotic", "pack_size", "rack_no", "retail_price", "strength", "trade_price", "units_per_carton", "category_id", "dosage_form_id", "supplier_id"];
 
 // Optional text an untouched input sent as "" is stored as NULL: "" is a
@@ -61,7 +61,7 @@ const SEQUENCE_COLUMNS = [];
 // Every name a row in the list response can be keyed by: real columns,
 // computed aliases, and joined <relation>_label columns alike. This is
 // the only set ?sort= is allowed to name.
-const SORTABLE_KEYS = new Set(["id", "active", "barcode", "code", "cost_price", "generic_name", "min_stock", "name", "narcotic", "pack_size", "photo", "rack_no", "retail_price", "strength", "trade_price", "units_per_carton", "company_id", "category_id", "dosage_form_id", "supplier_id", "created_at", "updated_at", "batch_count", "is_low", "margin_percent", "retail_value", "stock", "stock_value", "category_label", "dosage_form_label", "supplier_label"]);
+const SORTABLE_KEYS = new Set(["id", "active", "barcode", "code", "cost_price", "generic_name", "min_stock", "name", "narcotic", "pack_size", "photo", "rack_no", "retail_price", "strength", "trade_price", "units_per_carton", "company_id", "category_id", "dosage_form_id", "supplier_id", "created_at", "updated_at", "is_low", "margin_percent", "retail_value", "stock", "stock_value", "category_label", "dosage_form_label", "supplier_label"]);
 const SEARCH_COLUMNS = ["code", "barcode", "name", "generic_name", "supplier_label"];
 const DEFAULT_SORT = "name";
 const DEFAULT_DIR = "asc";
@@ -636,17 +636,17 @@ router.delete('/:id/upload/:column', async (req, res) => {
   res.json(row);
 });
 
-const batchesColumns = ["id", "batch_no", "cost_price", "expiry_date", "note", "quantity", "received_on", "source_line", "company_id", "product_id", "created_at", "updated_at", "CAST(ROUND(EXTRACT(EPOCH FROM (CAST(batches.expiry_date AS TIMESTAMP) - CAST(to_char(CURRENT_DATE, 'YYYY-MM-DD') AS TIMESTAMP))) / 86400) AS INTEGER) AS days_to_expiry", "(CASE (CAST(batches.expiry_date AS TIMESTAMP) < LOCALTIMESTAMP) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END) AS is_expired", "COALESCE(batches.batch_no, '—') AS lot", "(batches.quantity * batches.cost_price) AS stock_value", "(SELECT products.name FROM products WHERE products.id = batches.product_id) AS product_label"];
+const stockLedgerColumns = ["id", "doc_no", "doc_type", "entry_date", "in_qty", "line_id", "memo", "out_qty", "rate", "company_id", "product_id", "created_at", "updated_at", "(stock_ledger.in_qty - stock_ledger.out_qty) AS movement", "((stock_ledger.in_qty - stock_ledger.out_qty) * stock_ledger.rate) AS value", "(SELECT products.name FROM products WHERE products.id = stock_ledger.product_id) AS product_label"];
 
 // A document's lines are never paginated: you always need all of them.
-router.get('/:id/batches', async (req, res) => {
+router.get('/:id/stock_ledger', async (req, res) => {
   // Gated by the parent table's own read permission: this endpoint only
   // ever lists a specific parent's children, so "can this role read
   // this parent" is the relevant check, not the child table's own rules.
   if (permissionLevel('read', req.user.role) === 'false') {
     return res.status(403).json({ error: 'forbidden' });
   }
-  const rows = await db.all(`SELECT ${batchesColumns.join(', ')} FROM batches WHERE product_id = ? ORDER BY id`, [req.params.id]);
+  const rows = await db.all(`SELECT ${stockLedgerColumns.join(', ')} FROM stock_ledger WHERE product_id = ? ORDER BY id`, [req.params.id]);
   res.json(rows);
 });
 

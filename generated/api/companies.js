@@ -194,7 +194,6 @@ router.put('/:id', requireAdmin, async (req, res) => {
 // Whether anything has been written in this company yet. Cheap enough to
 // ask on a rename, and the only honest way to answer it.
 async function numbered(id) {
-  if (await db.get(`SELECT 1 FROM batches WHERE company_id = ? LIMIT 1`, [id])) return true;
   if (await db.get(`SELECT 1 FROM bookers WHERE company_id = ? LIMIT 1`, [id])) return true;
   if (await db.get(`SELECT 1 FROM cash_accounts WHERE company_id = ? LIMIT 1`, [id])) return true;
   if (await db.get(`SELECT 1 FROM cash_book WHERE company_id = ? LIMIT 1`, [id])) return true;
@@ -283,10 +282,6 @@ router.delete('/:id', requireAdmin, async (req, res) => {
 // What a company is holding, named, or null when it is holding nothing.
 // The message a refusal gives is only useful if it says which.
 async function holds(id) {
-  {
-    const n = (await db.get(`SELECT COUNT(*) AS n FROM batches WHERE company_id = ?`, [id])).n;
-    if (n > 0) return `${n} row(s) in batches`;
-  }
   {
     const n = (await db.get(`SELECT COUNT(*) AS n FROM bookers WHERE company_id = ?`, [id])).n;
     if (n > 0) return `${n} row(s) in bookers`;

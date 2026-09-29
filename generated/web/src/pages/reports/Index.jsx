@@ -163,7 +163,7 @@ const CHROME = {
   },
   near_expiry_report: {
     name: "near_expiry_report",
-    title: "Near Expiry and Expired Stock",
+    title: "Near Expiry Purchases",
     Icon: IconCalendarDue,
     color: "brand",
   },

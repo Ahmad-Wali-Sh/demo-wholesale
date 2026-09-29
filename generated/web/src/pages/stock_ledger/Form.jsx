@@ -49,8 +49,8 @@ const DEFAULT_VALUES = {
   in_qty: 0,
   out_qty: 0,
   rate: 0,
+  line_id: '',
   product_id: null,
-  batch_id: null,
 };
 
 // Validation mirrors the schema's own constraints, so the form refuses
@@ -84,6 +84,14 @@ function validate(values, t) {
     const n = Number(values.rate);
     if (!Number.isFinite(n)) {
       errors.rate = t('ui.must_be_number', '{field} must be a number', { field: t("stock_ledger.rate", "Rate") });
+    }
+  }
+  if (values.line_id !== '' && values.line_id !== null && values.line_id !== undefined) {
+    const n = Number(values.line_id);
+    if (!Number.isFinite(n)) {
+      errors.line_id = t('ui.must_be_number', '{field} must be a number', { field: t("stock_ledger.line_id", "Line Id") });
+    } else if (!Number.isInteger(n)) {
+      errors.line_id = t('ui.must_be_whole', '{field} must be a whole number', { field: t("stock_ledger.line_id", "Line Id") });
     }
   }
   return errors;
@@ -344,6 +352,12 @@ function StockLedgerFormInner({ initial, record, isNew, id, navigate, queryClien
               fixedDecimalScale
               {...form.getInputProps("rate")}
             />
+            <NumberInput
+              label={t("stock_ledger.line_id", "Line Id")}
+              required={ false }
+              allowDecimal={false}
+              {...form.getInputProps("line_id")}
+            />
             <RelationSelect
               table="products"
               labelKey="name"
@@ -352,15 +366,6 @@ function StockLedgerFormInner({ initial, record, isNew, id, navigate, queryClien
               value={form.values.product_id}
               error={form.errors.product_id}
               onChange={(v) => form.setFieldValue("product_id", v)}
-            />
-            <RelationSelect
-              table="batches"
-              labelKey="lot"
-              label={t("stock_ledger.batch", "Batch")}
-              required={ false }
-              value={form.values.batch_id}
-              error={form.errors.batch_id}
-              onChange={(v) => form.setFieldValue("batch_id", v)}
             />
           </SimpleGrid>
         </Card>

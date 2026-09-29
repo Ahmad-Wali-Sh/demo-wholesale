@@ -33,13 +33,12 @@ const { db, ready: databaseReady } = require('./db.js');
 
 // The closed set. A permission row naming a table outside it is ignored
 // on read and refused on write: the roles UI cannot invent a table.
-const MANAGED_TABLES = ["areas", "batches", "bookers", "bricks", "cash_accounts", "cash_book", "customer_ledger", "customer_voucher_lines", "customer_vouchers", "customers", "dosage_forms", "expense_heads", "expense_lines", "expenses", "loan_accounts", "loan_ledger", "loan_transactions", "product_categories", "products", "profit_adjustments", "purchase_lines", "purchase_return_lines", "purchase_returns", "purchases", "sale_invoice_lines", "sale_invoices", "sale_order_lines", "sale_orders", "sale_return_lines", "sale_returns", "salesmen", "settings", "stock_adjustment_lines", "stock_adjustments", "stock_ledger", "supplier_ledger", "supplier_voucher_lines", "supplier_vouchers", "suppliers", "towns", "users", "visitors"];
+const MANAGED_TABLES = ["areas", "bookers", "bricks", "cash_accounts", "cash_book", "customer_ledger", "customer_voucher_lines", "customer_vouchers", "customers", "dosage_forms", "expense_heads", "expense_lines", "expenses", "loan_accounts", "loan_ledger", "loan_transactions", "product_categories", "products", "profit_adjustments", "purchase_lines", "purchase_return_lines", "purchase_returns", "purchases", "sale_invoice_lines", "sale_invoices", "sale_order_lines", "sale_orders", "sale_return_lines", "sale_returns", "salesmen", "settings", "stock_adjustment_lines", "stock_adjustments", "stock_ledger", "supplier_ledger", "supplier_voucher_lines", "supplier_vouchers", "suppliers", "towns", "users", "visitors"];
 
 // What each table is called on screen, so the roles editor does not have
 // to humanise a snake_case name in the browser.
 const TABLE_LABELS = {
   "areas": { label: "Areas", ownable: false },
-  "batches": { label: "Batches", ownable: false },
   "bookers": { label: "Bookers", ownable: false },
   "bricks": { label: "Bricks", ownable: false },
   "cash_accounts": { label: "Cash Accounts", ownable: false },

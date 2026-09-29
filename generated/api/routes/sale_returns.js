@@ -15,6 +15,7 @@ const {
   filterKeys,
   Forbidden,
   present,
+  listValue,
   numberValue,
   stringValue,
 } = require('../list.js');
@@ -38,8 +39,8 @@ function need(row, table, relation) {
 
 const router = express.Router();
 
-const SELECT_COLUMNS = ["id", "currency", "exchange_rate", "note", "posted_total", "reason", "return_date", "return_no", "status", "company_id", "customer_id", "sale_invoice_id", "salesman_id", "created_at", "updated_at", "(SELECT COUNT(*) FROM sale_return_lines WHERE sale_return_lines.sale_return_id = sale_returns.id) AS item_count", "COALESCE((SELECT SUM(((sale_return_lines.units * sale_return_lines.trade_price))) FROM sale_return_lines WHERE sale_return_lines.sale_return_id = sale_returns.id), 0) AS net_total", "(COALESCE((SELECT SUM(((sale_return_lines.units * sale_return_lines.trade_price))) FROM sale_return_lines WHERE sale_return_lines.sale_return_id = sale_returns.id), 0) * sale_returns.exchange_rate) AS net_total_base", "COALESCE((SELECT SUM(((sale_return_lines.units * sale_return_lines.cost_price))) FROM sale_return_lines WHERE sale_return_lines.sale_return_id = sale_returns.id), 0) AS total_cost", "COALESCE((SELECT SUM(sale_return_lines.units) FROM sale_return_lines WHERE sale_return_lines.sale_return_id = sale_returns.id), 0) AS total_units", "(SELECT customers.name FROM customers WHERE customers.id = sale_returns.customer_id) AS customer_label", "(SELECT sale_invoices.invoice_no FROM sale_invoices WHERE sale_invoices.id = sale_returns.sale_invoice_id) AS sale_invoice_label", "(SELECT salesmen.name FROM salesmen WHERE salesmen.id = sale_returns.salesman_id) AS salesman_label"];
-const WRITABLE_COLUMNS = ["currency", "exchange_rate", "note", "posted_total", "reason", "return_date", "status", "customer_id", "sale_invoice_id", "salesman_id"];
+const SELECT_COLUMNS = ["id", "currency", "exchange_rate", "note", "posted_cost", "posted_total", "reason", "return_date", "return_no", "status", "company_id", "customer_id", "sale_invoice_id", "salesman_id", "created_at", "updated_at", "(SELECT COUNT(*) FROM sale_return_lines WHERE sale_return_lines.sale_return_id = sale_returns.id) AS item_count", "COALESCE((SELECT SUM(((sale_return_lines.units * sale_return_lines.trade_price))) FROM sale_return_lines WHERE sale_return_lines.sale_return_id = sale_returns.id), 0) AS net_total", "(COALESCE((SELECT SUM(((sale_return_lines.units * sale_return_lines.trade_price))) FROM sale_return_lines WHERE sale_return_lines.sale_return_id = sale_returns.id), 0) * sale_returns.exchange_rate) AS net_total_base", "COALESCE((SELECT SUM(((CASE WHEN ((sale_return_lines.restock) <> 0) THEN (sale_return_lines.units * sale_return_lines.cost_price) ELSE 0 END))) FROM sale_return_lines WHERE sale_return_lines.sale_return_id = sale_returns.id), 0) AS total_cost", "COALESCE((SELECT SUM(sale_return_lines.units) FROM sale_return_lines WHERE sale_return_lines.sale_return_id = sale_returns.id), 0) AS total_units", "(SELECT customers.name FROM customers WHERE customers.id = sale_returns.customer_id) AS customer_label", "(SELECT sale_invoices.invoice_no FROM sale_invoices WHERE sale_invoices.id = sale_returns.sale_invoice_id) AS sale_invoice_label", "(SELECT salesmen.name FROM salesmen WHERE salesmen.id = sale_returns.salesman_id) AS salesman_label"];
+const WRITABLE_COLUMNS = ["currency", "exchange_rate", "note", "posted_cost", "posted_total", "reason", "return_date", "status", "customer_id", "sale_invoice_id", "salesman_id"];
 
 // Optional text an untouched input sent as "" is stored as NULL: "" is a
 // value, and two records without a phone would otherwise collide on a
@@ -65,7 +66,7 @@ const SEQUENCE_COLUMNS = ["return_no"];
 // Every name a row in the list response can be keyed by: real columns,
 // computed aliases, and joined <relation>_label columns alike. This is
 // the only set ?sort= is allowed to name.
-const SORTABLE_KEYS = new Set(["id", "currency", "exchange_rate", "note", "posted_total", "reason", "return_date", "return_no", "status", "company_id", "customer_id", "sale_invoice_id", "salesman_id", "created_at", "updated_at", "item_count", "net_total", "net_total_base", "total_cost", "total_units", "customer_label", "sale_invoice_label", "salesman_label"]);
+const SORTABLE_KEYS = new Set(["id", "currency", "exchange_rate", "note", "posted_cost", "posted_total", "reason", "return_date", "return_no", "status", "company_id", "customer_id", "sale_invoice_id", "salesman_id", "created_at", "updated_at", "item_count", "net_total", "net_total_base", "total_cost", "total_units", "customer_label", "sale_invoice_label", "salesman_label"]);
 const SEARCH_COLUMNS = ["return_no", "note", "customer_label", "sale_invoice_label"];
 const DEFAULT_SORT = "return_date";
 const DEFAULT_DIR = "asc";
@@ -173,21 +174,11 @@ function requireLinePermission(role, verbs) {
 // has already spent.
 // ---------------------------------------------------------------------
 
-const SALE_RETURN_LINES_WRITABLE = ["cost_price", "line_reason", "restock", "trade_price", "units", "batch_id", "product_id"];
+const SALE_RETURN_LINES_WRITABLE = ["cost_price", "line_reason", "restock", "trade_price", "units", "product_id"];
 // Written from the document, never from the body.
 const SALE_RETURN_LINES_COMPANY = ["company_id"];
 const SALE_RETURN_LINES_CONVERTED = ["trade_price_base"];
-const SALE_RETURN_LINES_SELECT = ["id", "cost_price", "line_reason", "restock", "trade_price", "trade_price_base", "units", "company_id", "batch_id", "product_id", "sale_return_id", "created_at", "updated_at", "(sale_return_lines.units * sale_return_lines.cost_price) AS line_cost", "(sale_return_lines.units * sale_return_lines.trade_price) AS line_total", "(sale_return_lines.units * sale_return_lines.trade_price_base) AS line_total_base", "(SELECT (COALESCE(batches.batch_no, '—')) FROM batches WHERE batches.id = sale_return_lines.batch_id) AS batch_label", "(SELECT products.name FROM products WHERE products.id = sale_return_lines.product_id) AS product_label", "(SELECT sale_returns.return_no FROM sale_returns WHERE sale_returns.id = sale_return_lines.sale_return_id) AS sale_return_label"];
-
-// The child's schema defaults. They reach SQLite through each column's
-// own DEFAULT clause either way; what they are needed for HERE is the
-// row a line's own actions read. A line saved without a discount left
-// `new.discount` undefined, and the posting rule that added it to the
-// amount got NaN.
-const SALE_RETURN_LINES_DEFAULTS = {
-  cost_price: 0,
-  restock: 1,
-};
+const SALE_RETURN_LINES_SELECT = ["id", "cost_price", "line_reason", "restock", "trade_price", "trade_price_base", "units", "company_id", "product_id", "sale_return_id", "created_at", "updated_at", "(CASE WHEN ((sale_return_lines.restock) <> 0) THEN (sale_return_lines.units * sale_return_lines.cost_price) ELSE 0 END) AS line_cost", "(sale_return_lines.units * sale_return_lines.trade_price) AS line_total", "(sale_return_lines.units * sale_return_lines.trade_price_base) AS line_total_base", "(SELECT products.name FROM products WHERE products.id = sale_return_lines.product_id) AS product_label", "(SELECT sale_returns.return_no FROM sale_returns WHERE sale_returns.id = sale_return_lines.sale_return_id) AS sale_return_label"];
 
 function readLines(body) {
   const raw = body["sale_return_lines"];
@@ -202,13 +193,6 @@ function readLines(body) {
 // one, but an API client and a form left open across a switch both can.
 async function lineCrossCompany(body, companyId) {
   if (companyId === null || companyId === undefined) return null;
-  if (body.batch_id !== undefined && body.batch_id !== null) {
-    const row = await db.get('SELECT company_id FROM batches WHERE id = ?', [body.batch_id]);
-    if (!row) return 'that Batch no longer exists';
-    if (row.company_id !== companyId) {
-      return 'that Batch belongs to another company and cannot be used on this document';
-    }
-  }
   if (body.product_id !== undefined && body.product_id !== null) {
     const row = await db.get('SELECT company_id FROM products WHERE id = ?', [body.product_id]);
     if (!row) return 'that Product no longer exists';
@@ -272,9 +256,6 @@ async function insertLine(parentId, line, postUser, postCompany) {
     if (wrong) throw new Error(wrong);
   }
   await applyConversions(body, parentId);
-  for (const [column, value] of Object.entries(SALE_RETURN_LINES_DEFAULTS)) {
-    if (body[column] === undefined || body[column] === null) body[column] = value;
-  }
 
   const fields = SALE_RETURN_LINES_WRITABLE.filter((c) => body[c] !== undefined)
     .concat(SALE_RETURN_LINES_CONVERTED.filter((c) => body[c] !== undefined))
@@ -283,17 +264,7 @@ async function insertLine(parentId, line, postUser, postCompany) {
   const placeholders = fields.map(() => '?').join(', ');
   const values = fields.map((c) => toSQLite(body[c]));
 
-  const newRow = body;
-  const sale_return = newRow?.sale_return_id == null ? null : await db.get('SELECT * FROM sale_returns WHERE id = ?', [newRow.sale_return_id]);
-
   const info = await db.run(`INSERT INTO sale_return_lines (${fields.join(', ')}) VALUES (${placeholders})`, values);
-  // The line now has an id, and its own actions are entitled to it -
-  // the same rule the standalone create route follows. A line that
-  // copies a cost onto itself, or writes a register entry naming the
-  // line that caused it, addresses no row at all without this.
-  newRow.id = info.lastInsertRowid;
-      await db.run("UPDATE batches SET quantity = (quantity + CAST(? AS INTEGER)) WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [newRow.units, newRow.batch_id]);
-      await db.run("INSERT INTO stock_ledger (batch_id, doc_no, doc_type, entry_date, in_qty, memo, out_qty, product_id, rate, company_id) VALUES (CAST(? AS INTEGER), CAST(? AS TEXT), 'sale_return', CAST(? AS TEXT), CAST(? AS INTEGER), CAST(? AS TEXT), 0, CAST(? AS INTEGER), CAST(? AS DOUBLE PRECISION), ?)", [newRow.batch_id, need(sale_return, "sale_return_lines", "sale_return").return_no, need(sale_return, "sale_return_lines", "sale_return").return_date, newRow.units, newRow.line_reason, newRow.product_id, newRow.trade_price_base, newRow.company_id]);
   return info;
 }
 
@@ -313,19 +284,13 @@ async function updateLine(oldRow, line, postUser, postCompany) {
     .concat(SALE_RETURN_LINES_CONVERTED.filter((c) => body[c] !== undefined));
   if (fields.length === 0) return;
 
-  const newRow = { ...oldRow, ...body };
-
   const assignments = fields.map((c) => `${c} = ?`).join(', ');
   const values = fields.map((c) => toSQLite(body[c]));
   await db.run(`UPDATE sale_return_lines SET ${assignments} WHERE id = ?`, [...values, oldRow.id]);
-      await db.run("UPDATE batches SET quantity = (quantity - CAST(? AS INTEGER)) WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [oldRow.units, oldRow.batch_id]);
-      await db.run("UPDATE batches SET quantity = (quantity + CAST(? AS INTEGER)) WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [newRow.units, newRow.batch_id]);
 }
 
 async function deleteLine(oldRow, postUser, postCompany) {
   await db.run(`DELETE FROM sale_return_lines WHERE id = ?`, [oldRow.id]);
-      await db.run("UPDATE batches SET quantity = (quantity - CAST(? AS INTEGER)) WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [oldRow.units, oldRow.batch_id]);
-      await db.run("INSERT INTO stock_ledger (batch_id, doc_no, doc_type, entry_date, in_qty, memo, out_qty, product_id, rate, company_id) VALUES (CAST(? AS INTEGER), 'SRN line removed', 'adjustment', to_char(CURRENT_DATE, 'YYYY-MM-DD'), 0, 'Sale return line removed', CAST(? AS INTEGER), CAST(? AS INTEGER), CAST(? AS DOUBLE PRECISION), ?)", [oldRow.batch_id, oldRow.units, oldRow.product_id, oldRow.trade_price_base, oldRow.company_id]);
 }
 
 // syncLines reconciles a document's lines with the array the client sent.
@@ -417,9 +382,10 @@ function buildListQuery(req, level) {
       where.push('salesman_id = ?');
       whereParams.push(numberValue(f['salesman'], 'salesman'));
     }
-    if (present(f['status'])) {
-      where.push('status = ?');
-      whereParams.push(stringValue(f['status'], 'status'));
+    if (present(f['status']?.in)) {
+      const values = listValue(f['status'].in, 'status').map((v) => stringValue(v, 'status'));
+      where.push(`status IN (${values.map(() => '?').join(', ')})`);
+      whereParams.push(...values);
     }
     if (present(f['reason'])) {
       where.push('reason = ?');
@@ -617,6 +583,8 @@ router.get('/:id', async (req, res) => {
 // The states in which a sale_returns record is finished: moved on by a
 // transition, never edited or deleted.
 const LOCKED = ["posted", "cancelled"];
+// Locked states in which the record may still be deleted, never edited.
+const DELETABLE = ["cancelled"];
 
 // lockedState returns the record's state when it is a locked one.
 async function lockedState(id) {
@@ -805,8 +773,46 @@ router.put('/:id', async (req, res) => {
       // rejects unwinds this read along with everything else.
       newRow = await db.get(`${SELECT_SQL} WHERE id = ?`, [oldRow.id]);
       if (((newRow.status === "posted") && (oldRow.status !== "posted"))) await db.run("UPDATE sale_returns SET posted_total = CAST(? AS DOUBLE PRECISION) WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [newRow.net_total_base, newRow.id]);
+      // `each:` - once per line of the document, every step for one line
+      // before the next line, so the second line of a product sees what
+      // the first one did.
+      {
+        for (const line of await selectLines(newRow.id)) {
+          if (((newRow.status === "posted") && (oldRow.status !== "posted"))) {
+            const line__product = line.product_id == null ? null : await db.get('SELECT * FROM products WHERE id = ?', [line.product_id]);
+            await db.run("UPDATE sale_return_lines SET cost_price = CAST(? AS DOUBLE PRECISION) WHERE (((CASE ((((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (cost_price = 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [need(line__product, "sale_returns", "line.product").cost_price, need(line, "sale_returns", "line").id]);
+          }
+          if ((((newRow.status === "posted") && (oldRow.status !== "posted")) && need(line, "sale_returns", "line").restock)) {
+            const line__product = line.product_id == null ? null : await db.get('SELECT * FROM products WHERE id = ?', [line.product_id]);
+            await db.run("INSERT INTO stock_ledger (doc_no, doc_type, entry_date, in_qty, line_id, memo, out_qty, product_id, rate, company_id) VALUES (CAST(? AS TEXT), 'sale_return', CAST(? AS TEXT), CAST(? AS INTEGER), CAST(? AS INTEGER), COALESCE(CAST(? AS TEXT), (COALESCE(CAST('Sale return ' AS TEXT), '') || COALESCE(CAST(CAST(? AS TEXT) AS TEXT), ''))), 0, CAST(? AS INTEGER), (CASE WHEN (((CASE (CAST(? AS DOUBLE PRECISION) > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN CAST(? AS DOUBLE PRECISION) ELSE CAST(? AS DOUBLE PRECISION) END), ?)", [newRow.return_no, newRow.return_date, need(line, "sale_returns", "line").units, need(line, "sale_returns", "line").id, need(line, "sale_returns", "line").line_reason, newRow.return_no, need(line, "sale_returns", "line").product_id, need(line, "sale_returns", "line").cost_price, need(line, "sale_returns", "line").cost_price, need(line__product, "sale_returns", "line.product").cost_price, newRow.company_id]);
+          }
+        }
+        // What the lines hold changed; `new` is read again for the steps
+        // and postings below.
+        newRow = await db.get(`${SELECT_SQL} WHERE id = ?`, [newRow.id]);
+      }
+      if (((newRow.status === "posted") && (oldRow.status !== "posted"))) await db.run("UPDATE sale_returns SET posted_cost = CAST(? AS DOUBLE PRECISION) WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [newRow.total_cost, newRow.id]);
       if (((newRow.status === "posted") && (oldRow.status !== "posted"))) await db.run("INSERT INTO customer_ledger (credit, customer_id, debit, doc_no, doc_type, entry_date, memo, company_id) VALUES (CAST(? AS DOUBLE PRECISION), CAST(? AS INTEGER), 0, CAST(? AS TEXT), 'sale_return', CAST(? AS TEXT), (COALESCE(CAST('Sale return ' AS TEXT), '') || COALESCE(CAST(CAST(? AS TEXT) AS TEXT), '')), ?)", [newRow.net_total_base, newRow.customer_id, newRow.return_no, newRow.return_date, newRow.return_no, newRow.company_id]);
-      if (((newRow.status === "cancelled") && (oldRow.status === "posted"))) await db.run("INSERT INTO customer_ledger (credit, customer_id, debit, doc_no, doc_type, entry_date, memo, company_id) VALUES (0, CAST(? AS INTEGER), CAST(? AS DOUBLE PRECISION), CAST(? AS TEXT), 'adjustment', to_char(CURRENT_DATE, 'YYYY-MM-DD'), (COALESCE(CAST('Cancelled sale return ' AS TEXT), '') || COALESCE(CAST(CAST(? AS TEXT) AS TEXT), '')), ?)", [newRow.customer_id, oldRow.posted_total, newRow.return_no, newRow.return_no, newRow.company_id]);
+      // `each:` - once per line of the document, every step for one line
+      // before the next line, so the second line of a product sees what
+      // the first one did.
+      {
+        for (const line of await selectLines(newRow.id)) {
+          if ((((newRow.status === "cancelled") && (oldRow.status === "posted")) && need(line, "sale_returns", "line").restock)) {
+            const line__product = line.product_id == null ? null : await db.get("SELECT id, active, barcode, code, cost_price, generic_name, min_stock, name, narcotic, pack_size, photo, rack_no, retail_price, strength, trade_price, units_per_carton, company_id, category_id, dosage_form_id, supplier_id, created_at, updated_at, (CASE ((COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) <= products.min_stock) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END) AS is_low, (CASE WHEN (((CASE (products.trade_price > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN ROUND(CAST((CAST(((products.trade_price - products.cost_price) * 100) AS DOUBLE PRECISION) / products.trade_price) AS NUMERIC), 2) ELSE 0 END) AS margin_percent, ((COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) * products.trade_price) AS retail_value, (COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) AS stock, ((COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) * products.cost_price) AS stock_value, (SELECT product_categories.name FROM product_categories WHERE product_categories.id = products.category_id) AS category_label, (SELECT dosage_forms.name FROM dosage_forms WHERE dosage_forms.id = products.dosage_form_id) AS dosage_form_label, (SELECT suppliers.name FROM suppliers WHERE suppliers.id = products.supplier_id) AS supplier_label FROM products WHERE id = ?", [line.product_id]);
+            if (!((need(line__product, "sale_returns", "line.product").stock >= need(line, "sale_returns", "line").units))) {
+              throw new Error(String((need(line__product, "sale_returns", "line.product").name) ?? '') + ": only " + String((need(line__product, "sale_returns", "line.product").stock) ?? '') + " left in stock and this return put back " + String((need(line, "sale_returns", "line").units) ?? '') + " - the rest has gone out again");
+            }
+          }
+          if (((newRow.status === "cancelled") && (oldRow.status === "posted"))) {
+            await db.run("DELETE FROM stock_ledger WHERE (((CASE ((((CASE (doc_type = 'sale_return') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (line_id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [need(line, "sale_returns", "line").id]);
+          }
+        }
+        // What the lines hold changed; `new` is read again for the steps
+        // and postings below.
+        newRow = await db.get(`${SELECT_SQL} WHERE id = ?`, [newRow.id]);
+      }
+      if (((newRow.status === "cancelled") && (oldRow.status === "posted"))) await db.run("DELETE FROM customer_ledger WHERE (((CASE ((((CASE ((((CASE (customer_id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (doc_type = 'sale_return') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (doc_no = CAST(? AS TEXT)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [newRow.customer_id, newRow.return_no]);
       if (((newRow.status === "posted") && (oldRow.status !== "posted"))) await postEntry({
         memo: ["Sale return ", newRow.return_no, " - ", need(customer, "sale_returns", "customer").name].join(''),
         sourceTable: "sale_returns",
@@ -845,6 +851,8 @@ router.put('/:id', async (req, res) => {
         lines: [
           { account: "1200", debit: oldRow.posted_total },
           { account: "4100", credit: oldRow.posted_total },
+          { account: "5000", debit: oldRow.posted_cost },
+          { account: "1300", credit: oldRow.posted_cost },
         ],
       });
       // The header's diff only. A line-by-line record of the lines is a
@@ -871,7 +879,7 @@ router.delete('/:id', async (req, res) => {
   if (level === 'false') return res.status(403).json({ error: 'forbidden' });
   {
     const state = await lockedState(req.params.id);
-    if (state) return res.status(409).json({ error: `this sale return is ${state.replace(/_/g, ' ')}; it can no longer be deleted` });
+    if (state && !DELETABLE.includes(state)) return res.status(409).json({ error: `this sale return is ${state.replace(/_/g, ' ')}; it can no longer be deleted` });
   }
   const postUser = req.user;
   const postCompany = req.company ? req.company.id : null;
@@ -1011,8 +1019,46 @@ router.post('/:id/transition', async (req, res) => {
       // Inside the transaction: what they see is what will be committed.
       newRow = await db.get(`${SELECT_SQL} WHERE id = ?`, [req.params.id]);
       if (((newRow.status === "posted") && (oldRow.status !== "posted"))) await db.run("UPDATE sale_returns SET posted_total = CAST(? AS DOUBLE PRECISION) WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [newRow.net_total_base, newRow.id]);
+      // `each:` - once per line of the document, every step for one line
+      // before the next line, so the second line of a product sees what
+      // the first one did.
+      {
+        for (const line of await selectLines(newRow.id)) {
+          if (((newRow.status === "posted") && (oldRow.status !== "posted"))) {
+            const line__product = line.product_id == null ? null : await db.get('SELECT * FROM products WHERE id = ?', [line.product_id]);
+            await db.run("UPDATE sale_return_lines SET cost_price = CAST(? AS DOUBLE PRECISION) WHERE (((CASE ((((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (cost_price = 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [need(line__product, "sale_returns", "line.product").cost_price, need(line, "sale_returns", "line").id]);
+          }
+          if ((((newRow.status === "posted") && (oldRow.status !== "posted")) && need(line, "sale_returns", "line").restock)) {
+            const line__product = line.product_id == null ? null : await db.get('SELECT * FROM products WHERE id = ?', [line.product_id]);
+            await db.run("INSERT INTO stock_ledger (doc_no, doc_type, entry_date, in_qty, line_id, memo, out_qty, product_id, rate, company_id) VALUES (CAST(? AS TEXT), 'sale_return', CAST(? AS TEXT), CAST(? AS INTEGER), CAST(? AS INTEGER), COALESCE(CAST(? AS TEXT), (COALESCE(CAST('Sale return ' AS TEXT), '') || COALESCE(CAST(CAST(? AS TEXT) AS TEXT), ''))), 0, CAST(? AS INTEGER), (CASE WHEN (((CASE (CAST(? AS DOUBLE PRECISION) > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN CAST(? AS DOUBLE PRECISION) ELSE CAST(? AS DOUBLE PRECISION) END), ?)", [newRow.return_no, newRow.return_date, need(line, "sale_returns", "line").units, need(line, "sale_returns", "line").id, need(line, "sale_returns", "line").line_reason, newRow.return_no, need(line, "sale_returns", "line").product_id, need(line, "sale_returns", "line").cost_price, need(line, "sale_returns", "line").cost_price, need(line__product, "sale_returns", "line.product").cost_price, newRow.company_id]);
+          }
+        }
+        // What the lines hold changed; `new` is read again for the steps
+        // and postings below.
+        newRow = await db.get(`${SELECT_SQL} WHERE id = ?`, [newRow.id]);
+      }
+      if (((newRow.status === "posted") && (oldRow.status !== "posted"))) await db.run("UPDATE sale_returns SET posted_cost = CAST(? AS DOUBLE PRECISION) WHERE (((CASE (id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [newRow.total_cost, newRow.id]);
       if (((newRow.status === "posted") && (oldRow.status !== "posted"))) await db.run("INSERT INTO customer_ledger (credit, customer_id, debit, doc_no, doc_type, entry_date, memo, company_id) VALUES (CAST(? AS DOUBLE PRECISION), CAST(? AS INTEGER), 0, CAST(? AS TEXT), 'sale_return', CAST(? AS TEXT), (COALESCE(CAST('Sale return ' AS TEXT), '') || COALESCE(CAST(CAST(? AS TEXT) AS TEXT), '')), ?)", [newRow.net_total_base, newRow.customer_id, newRow.return_no, newRow.return_date, newRow.return_no, newRow.company_id]);
-      if (((newRow.status === "cancelled") && (oldRow.status === "posted"))) await db.run("INSERT INTO customer_ledger (credit, customer_id, debit, doc_no, doc_type, entry_date, memo, company_id) VALUES (0, CAST(? AS INTEGER), CAST(? AS DOUBLE PRECISION), CAST(? AS TEXT), 'adjustment', to_char(CURRENT_DATE, 'YYYY-MM-DD'), (COALESCE(CAST('Cancelled sale return ' AS TEXT), '') || COALESCE(CAST(CAST(? AS TEXT) AS TEXT), '')), ?)", [newRow.customer_id, oldRow.posted_total, newRow.return_no, newRow.return_no, newRow.company_id]);
+      // `each:` - once per line of the document, every step for one line
+      // before the next line, so the second line of a product sees what
+      // the first one did.
+      {
+        for (const line of await selectLines(newRow.id)) {
+          if ((((newRow.status === "cancelled") && (oldRow.status === "posted")) && need(line, "sale_returns", "line").restock)) {
+            const line__product = line.product_id == null ? null : await db.get("SELECT id, active, barcode, code, cost_price, generic_name, min_stock, name, narcotic, pack_size, photo, rack_no, retail_price, strength, trade_price, units_per_carton, company_id, category_id, dosage_form_id, supplier_id, created_at, updated_at, (CASE ((COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) <= products.min_stock) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END) AS is_low, (CASE WHEN (((CASE (products.trade_price > 0) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) THEN ROUND(CAST((CAST(((products.trade_price - products.cost_price) * 100) AS DOUBLE PRECISION) / products.trade_price) AS NUMERIC), 2) ELSE 0 END) AS margin_percent, ((COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) * products.trade_price) AS retail_value, (COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) AS stock, ((COALESCE((SELECT SUM(stock_ledger.in_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0) - COALESCE((SELECT SUM(stock_ledger.out_qty) FROM stock_ledger WHERE stock_ledger.product_id = products.id), 0)) * products.cost_price) AS stock_value, (SELECT product_categories.name FROM product_categories WHERE product_categories.id = products.category_id) AS category_label, (SELECT dosage_forms.name FROM dosage_forms WHERE dosage_forms.id = products.dosage_form_id) AS dosage_form_label, (SELECT suppliers.name FROM suppliers WHERE suppliers.id = products.supplier_id) AS supplier_label FROM products WHERE id = ?", [line.product_id]);
+            if (!((need(line__product, "sale_returns", "line.product").stock >= need(line, "sale_returns", "line").units))) {
+              throw new Error(String((need(line__product, "sale_returns", "line.product").name) ?? '') + ": only " + String((need(line__product, "sale_returns", "line.product").stock) ?? '') + " left in stock and this return put back " + String((need(line, "sale_returns", "line").units) ?? '') + " - the rest has gone out again");
+            }
+          }
+          if (((newRow.status === "cancelled") && (oldRow.status === "posted"))) {
+            await db.run("DELETE FROM stock_ledger WHERE (((CASE ((((CASE (doc_type = 'sale_return') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (line_id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [need(line, "sale_returns", "line").id]);
+          }
+        }
+        // What the lines hold changed; `new` is read again for the steps
+        // and postings below.
+        newRow = await db.get(`${SELECT_SQL} WHERE id = ?`, [newRow.id]);
+      }
+      if (((newRow.status === "cancelled") && (oldRow.status === "posted"))) await db.run("DELETE FROM customer_ledger WHERE (((CASE ((((CASE ((((CASE (customer_id = CAST(? AS INTEGER)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (doc_type = 'sale_return') WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0) AND (((CASE (doc_no = CAST(? AS TEXT)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)) WHEN TRUE THEN 1 WHEN FALSE THEN 0 END)) <> 0)", [newRow.customer_id, newRow.return_no]);
       if (((newRow.status === "posted") && (oldRow.status !== "posted"))) await postEntry({
         memo: ["Sale return ", newRow.return_no, " - ", need(customer, "sale_returns", "customer").name].join(''),
         sourceTable: "sale_returns",
@@ -1051,6 +1097,8 @@ router.post('/:id/transition', async (req, res) => {
         lines: [
           { account: "1200", debit: oldRow.posted_total },
           { account: "4100", credit: oldRow.posted_total },
+          { account: "5000", debit: oldRow.posted_cost },
+          { account: "1300", credit: oldRow.posted_cost },
         ],
       });
       // A state change is the most audit-worthy write this table has,
@@ -1143,7 +1191,7 @@ router.post('/restore', async (req, res) => {
   res.json({ restored: await txn(), requested: ids.length });
 });
 
-const saleReturnLinesColumns = ["id", "cost_price", "line_reason", "restock", "trade_price", "trade_price_base", "units", "company_id", "batch_id", "product_id", "sale_return_id", "created_at", "updated_at", "(sale_return_lines.units * sale_return_lines.cost_price) AS line_cost", "(sale_return_lines.units * sale_return_lines.trade_price) AS line_total", "(sale_return_lines.units * sale_return_lines.trade_price_base) AS line_total_base", "(SELECT (COALESCE(batches.batch_no, '—')) FROM batches WHERE batches.id = sale_return_lines.batch_id) AS batch_label", "(SELECT products.name FROM products WHERE products.id = sale_return_lines.product_id) AS product_label", "(SELECT sale_returns.return_no FROM sale_returns WHERE sale_returns.id = sale_return_lines.sale_return_id) AS sale_return_label"];
+const saleReturnLinesColumns = ["id", "cost_price", "line_reason", "restock", "trade_price", "trade_price_base", "units", "company_id", "product_id", "sale_return_id", "created_at", "updated_at", "(CASE WHEN ((sale_return_lines.restock) <> 0) THEN (sale_return_lines.units * sale_return_lines.cost_price) ELSE 0 END) AS line_cost", "(sale_return_lines.units * sale_return_lines.trade_price) AS line_total", "(sale_return_lines.units * sale_return_lines.trade_price_base) AS line_total_base", "(SELECT products.name FROM products WHERE products.id = sale_return_lines.product_id) AS product_label", "(SELECT sale_returns.return_no FROM sale_returns WHERE sale_returns.id = sale_return_lines.sale_return_id) AS sale_return_label"];
 
 // A document's lines are never paginated: you always need all of them.
 router.get('/:id/sale_return_lines', async (req, res) => {

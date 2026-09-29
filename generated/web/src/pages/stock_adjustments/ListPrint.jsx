@@ -47,7 +47,7 @@ const COLUMNS = [
 
 const FILTERS = [
   { field: "reason", labelKey: "stock_adjustments.reason", label: "Reason", type: "select" },
-  { field: "status", labelKey: "stock_adjustments.status", label: "Status", type: "select" },
+  { field: "status", labelKey: "stock_adjustments.status", label: "Status", type: "multiselect" },
   { field: "claimable", labelKey: "stock_adjustments.claimable", label: "Claimable", type: "boolean" },
   { field: "approved_by", labelKey: "stock_adjustments.approved_by", label: "Approved By", type: "select" },
   { field: "adjustment_date", labelKey: "stock_adjustments.adjustment_date", label: "Adjustment Date", type: "date_range" },
