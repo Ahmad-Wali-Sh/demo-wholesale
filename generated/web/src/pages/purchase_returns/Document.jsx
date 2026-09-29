@@ -1115,7 +1115,7 @@ function PurchaseReturnsDocumentInner({ record, isNew, id, navigate, queryClient
             </Menu>
           </Group>
 
-          {!isNew && canDelete && !locked && (
+          {!isNew && canDelete && (!locked) && (
             <Button
                 size={phone ? 'sm' : undefined}
               color="red"

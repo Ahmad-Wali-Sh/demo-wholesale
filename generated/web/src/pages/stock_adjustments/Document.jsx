@@ -1089,7 +1089,7 @@ function StockAdjustmentsDocumentInner({ record, isNew, id, navigate, queryClien
             </Menu>
           </Group>
 
-          {!isNew && canDelete && !locked && (
+          {!isNew && canDelete && (!locked) && (
             <Button
                 size={phone ? 'sm' : undefined}
               color="red"

@@ -1537,7 +1537,7 @@ function SaleInvoicesDocumentInner({ record, isNew, id, navigate, queryClient, p
             </Menu>
           </Group>
 
-          {!isNew && canDelete && !locked && (
+          {!isNew && canDelete && (!locked) && (
             <Button
                 size={phone ? 'sm' : undefined}
               color="red"

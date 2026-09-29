@@ -1289,7 +1289,7 @@ function SaleOrdersDocumentInner({ record, isNew, id, navigate, queryClient, pre
             </Menu>
           </Group>
 
-          {!isNew && canDelete && !locked && (
+          {!isNew && canDelete && (!locked) && (
             <Button
                 size={phone ? 'sm' : undefined}
               color="red"

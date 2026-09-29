@@ -1463,7 +1463,7 @@ function PurchasesDocumentInner({ record, isNew, id, navigate, queryClient, pref
             </Menu>
           </Group>
 
-          {!isNew && canDelete && !locked && (
+          {!isNew && canDelete && (!locked) && (
             <Button
                 size={phone ? 'sm' : undefined}
               color="red"
